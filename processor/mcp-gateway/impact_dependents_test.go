@@ -3,7 +3,6 @@ package mcpgateway
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -12,7 +11,7 @@ import (
 // spec: mcp-gateway-contract / code_impact pages every direct dependent, production first
 // spec: fusion-gateway / Impact names its dependents
 // spec: mcp-gateway-contract / A read tool can be scoped to one repository
-func TestCodeImpactDependentsRequestsAPageWithoutRelations(t *testing.T) {
+func TestCodeImpactDependentsRequestsAPageWithoutRelationsOrBody(t *testing.T) {
 	const reply = `{"provenance":"deterministic","nodes":[{"name":"NewDecoder","handle":"h"}],` +
 		`"truncated":false,"contract_version":"1","dependents":{"h":{"entries":[],"total":16,"offset":5,"complete":true}}}`
 	for _, tc := range []struct {
@@ -21,13 +20,13 @@ func TestCodeImpactDependentsRequestsAPageWithoutRelations(t *testing.T) {
 		want string
 	}{
 		{"default page", map[string]any{"query": "NewDecoder"},
-			`{"query":"NewDecoder","want":["body","impact"],"dependents":{"limit":25,"offset":0}}`},
+			`{"query":"NewDecoder","want":["impact"],"dependents":{"limit":25,"offset":0}}`},
 		{"limit 5", map[string]any{"query": "NewDecoder", "limit": 5},
-			`{"query":"NewDecoder","want":["body","impact"],"dependents":{"limit":5,"offset":0}}`},
+			`{"query":"NewDecoder","want":["impact"],"dependents":{"limit":5,"offset":0}}`},
 		{"the rest", map[string]any{"query": "NewDecoder", "offset": 5, "limit": 100},
-			`{"query":"NewDecoder","want":["body","impact"],"dependents":{"limit":100,"offset":5}}`},
+			`{"query":"NewDecoder","want":["impact"],"dependents":{"limit":100,"offset":5}}`},
 		{"scoped to a repository", map[string]any{"query": "NewDecoder", "repository": "github-com-acme-engine"},
-			`{"query":"NewDecoder","repository":"github-com-acme-engine","want":["body","impact"],"dependents":{"limit":25,"offset":0}}`},
+			`{"query":"NewDecoder","repository":"github-com-acme-engine","want":["impact"],"dependents":{"limit":25,"offset":0}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newTestComponent(nil)
@@ -43,9 +42,7 @@ func TestCodeImpactDependentsRequestsAPageWithoutRelations(t *testing.T) {
 			if subject != "code.v1.impact" || sent != tc.want {
 				t.Fatalf("sent %s %s, want code.v1.impact %s", subject, sent, tc.want)
 			}
-			if got := res.Content[0].(*mcp.TextContent).Text; got != reply {
-				t.Fatalf("reply not passed through verbatim: %s", got)
-			}
+			sameJSON(t, res.Content[0].(*mcp.TextContent).Text, reply)
 		})
 	}
 }
@@ -89,10 +86,8 @@ func TestCodeImpactDependentsSparseEntryKeepsEveryKey(t *testing.T) {
 			`],"total":1,"offset":0,"complete":true}}}`), nil
 	}
 	res := callTool(t, connect(t, c), "code_impact", map[string]any{"query": "Dispatch"})
-	text := res.Content[0].(*mcp.TextContent).Text
-	if res.IsError || !strings.Contains(text, `"repository":"github-com-acme-engine"`) || !strings.Contains(text, entry) {
-		t.Fatalf("projected reply lost the node repository or a sparse entry key: %s", text)
-	}
+	sameJSON(t, resultText(t, res), `{"provenance":"deterministic","nodes":[{"name":"Dispatch","handle":"`+seed+`","repository":"github-com-acme-engine"}],`+
+		`"truncated":false,"contract_version":"2","dependents":{"`+seed+`":{"entries":[`+entry+`],"total":1,"offset":0,"complete":true}}}`)
 }
 
 // TestCodeImpactDependentsRawNumbersAreExact sends each argument object as raw
@@ -136,7 +131,7 @@ func TestCodeImpactDependentsRawNumbersAreExact(t *testing.T) {
 			}
 			continue
 		}
-		want := `{"query":"A","want":["body","impact"],"dependents":` + tc.page + `}`
+		want := `{"query":"A","want":["impact"],"dependents":` + tc.page + `}`
 		if res.IsError || len(sent) != 1 || sent[0] != want {
 			t.Fatalf("%s: isError=%v, sent %v; want exactly %s", tc.args, res.IsError, sent, want)
 		}
@@ -185,9 +180,7 @@ func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 				`"truncated":false,"contract_version":"2","dependents":{"` + tc.seed + `":` + tc.page + `}}`), nil
 		}
 		res := callTool(t, connect(t, c), "code_impact", map[string]any{"query": tc.name})
-		text := res.Content[0].(*mcp.TextContent).Text
-		if res.IsError || !strings.Contains(text, `"repository":"github-com-acme-engine"`) || !strings.Contains(text, tc.page) {
-			t.Fatalf("%s: projected reply lost the node repository or the dependents note: %s", tc.name, text)
-		}
+		sameJSON(t, resultText(t, res), `{"provenance":"deterministic","nodes":[{"name":"`+tc.name+`","handle":"`+tc.seed+`","repository":"github-com-acme-engine"}],`+
+			`"truncated":false,"contract_version":"2","dependents":{"`+tc.seed+`":`+tc.page+`}}`)
 	}
 }

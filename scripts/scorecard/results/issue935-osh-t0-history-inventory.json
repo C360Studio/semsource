@@ -1,0 +1,363 @@
+{
+  "headline": [
+    {
+      "way": "grep-gopls",
+      "found": 12,
+      "of": 13,
+      "wrong_assertions": 0
+    },
+    {
+      "way": "semsource",
+      "found": 11,
+      "of": 13,
+      "wrong_assertions": 0
+    }
+  ],
+  "status": "scored",
+  "label": "issue935-osh-t0-history-inventory",
+  "kind": "inventory-both-ways",
+  "set": "inventory-osh.json",
+  "set_label": "inventory-osh-v1",
+  "questions_version": 3002,
+  "local_heads": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "served_heads": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "total_entities": 32955,
+  "jdtls": "Eclipse JDT Language Server 1.64.0, replayed",
+  "host": {
+    "arch": "x86_64",
+    "os": "Darwin"
+  },
+  "tokens_note": "tokens_estimate is bytes/4, an estimate",
+  "total": {
+    "status": "scored",
+    "ways": [
+      {
+        "way": "grep-gopls",
+        "found": 12,
+        "of": 13,
+        "wrong_assertions": 0,
+        "calls": 6,
+        "bytes": 6033,
+        "tokens_estimate": 1508,
+        "latency_ms": 759
+      },
+      {
+        "way": "semsource",
+        "found": 11,
+        "of": 13,
+        "wrong_assertions": 0,
+        "calls": 7,
+        "bytes": 28706,
+        "tokens_estimate": 7176,
+        "latency_ms": 392
+      }
+    ]
+  },
+  "questions": [
+    {
+      "id": "OI01",
+      "question": "What in OSH implements replay of historical observations at a chosen speed, in both the SOS and the Connected Systems services, which doc describes it, and which commits since 2020 added or fixed it?",
+      "key": "results/osh-rel/key-OI01.json",
+      "status": "scored",
+      "failures": [],
+      "ways": [
+        {
+          "way": "grep-gopls",
+          "calls": 6,
+          "bytes": 6033,
+          "tokens_estimate": 1508,
+          "latency_ms": 759,
+          "found": 12,
+          "of": 13,
+          "missed": [
+            "R1"
+          ],
+          "wrong_assertions": [],
+          "files_outside_key": 0,
+          "entries": [
+            {
+              "id": "R1",
+              "kind": "code",
+              "found": false
+            },
+            {
+              "id": "R2",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R3",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R4",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R5",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R6",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R7",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R8",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "D1",
+              "kind": "doc",
+              "found": true
+            },
+            {
+              "id": "C1",
+              "kind": "commit",
+              "found": true
+            },
+            {
+              "id": "C2",
+              "kind": "commit",
+              "found": true
+            },
+            {
+              "id": "C3",
+              "kind": "commit",
+              "found": true
+            },
+            {
+              "id": "C4",
+              "kind": "commit",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            759,
+            728,
+            729
+          ]
+        },
+        {
+          "way": "semsource",
+          "calls": 7,
+          "bytes": 28706,
+          "tokens_estimate": 7176,
+          "latency_ms": 392,
+          "found": 11,
+          "of": 13,
+          "missed": [
+            "C2",
+            "C4"
+          ],
+          "wrong_assertions": [],
+          "files_outside_key": 17,
+          "entries": [
+            {
+              "id": "R1",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R2",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R3",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R4",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R5",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R6",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R7",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "R8",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "D1",
+              "kind": "doc",
+              "found": true
+            },
+            {
+              "id": "C1",
+              "kind": "commit",
+              "found": true
+            },
+            {
+              "id": "C2",
+              "kind": "commit",
+              "found": false
+            },
+            {
+              "id": "C3",
+              "kind": "commit",
+              "found": true
+            },
+            {
+              "id": "C4",
+              "kind": "commit",
+              "found": false
+            }
+          ],
+          "latency_samples": [
+            392,
+            369,
+            371
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "way": "grep-gopls",
+          "command": "grep -rniE --include='*.java' 'replayspeed|replaystream' github-com-opensensorhub-osh-core",
+          "bytes": 3735,
+          "latency_ms": 596,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:243:        // parse replaySpeed param\ngithub-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:244:        var replaySpeedOrNull = parseDoubleArg(\"replaySpeed\", ctx.getParameterMap());\ngithub-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:245:        var replaySpeed = replaySpeedOrNull != null ? replaySpeedOrNull.doubleValue() : 1.0;\ngithub-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:258:                    startReplayStream(ctx, dsID, filter, replaySpeed, binding);\ngithub-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:369:    protected void startReplayStream(final RequestContext ctx, final BigId dsID, final ObsFilter filter, final double replaySpeed, final ResourceBinding<BigId, IObsData> binding)\ngithub-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:427:                    var deltaClockTime = (System.currentTimeMillis() - requestSystemTime) * replaySpeed;\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:45:    static final QName EXT_REPLAY = new QName(\"replayspeed\"); // kvp params are always lower case\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:73:    public static double getReplaySpeed(GetResultRequest request)\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:77:            String replaySpeed = (String)request.getExtensions().get(EXT_REPLAY);\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:78:            return Double.parseDouble(replaySpeed);\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java:56:        double replaySpeedFactor;\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java:61:        StreamReplaySubscription(Subscriber<IObsData> subscriber, int batchSize, Instant requestStartTime, double replaySpeedFactor, Stream<IObsData> itemStream)\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java:64:            this.replaySpeedFactor = replaySpeedFactor;\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java:103:                    var deltaClockTime = (System.currentTimeMillis() - requestSystemTime) * replaySpeedFactor;\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java:223:        double replaySpeedFactor = SOSProviderUtils.getReplaySpeed(req);\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java:224:        if (!Double.isNaN(replaySpeedFactor) && req.getTime() != null && req.getTime().hasBegin())\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java:227:                new StreamReplaySubscription(obsConsumer, 1000, req.getTime().begin(), replaySpeedFactor,\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "\"jdtls\" references github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:67:27",
+          "bytes": 382,
+          "latency_ms": 24,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:63:16\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:75:13\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSServlet.java:540:34\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "\"jdtls\" references github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:73:26",
+          "bytes": 136,
+          "latency_ms": 24,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java:223:53\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "\"jdtls\" references github-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:369:20",
+          "bytes": 134,
+          "latency_ms": 24,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:258:21\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "grep -rnE --include='*.md' '[Rr]eplay' github-com-opensensorhub-osh-core",
+          "bytes": 1056,
+          "latency_ms": 45,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md:42:### Replay Extension\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md:43:The SOS implementation also supports replaying historical observations at arbitrary speed (i.e. at real-time speed, or slower/faster than real-time). This is supported by adding the `replaySpeed` parameter to a historical GetResult KVP request, such as in `temporalFilter=phenomenonTime,2014-01-01/2014-02-01&replaySpeed=2`. The parameter has no effect for a live stream request (i.e. if the requested period starts at 'now')\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md:45:Observations are replayed at exactly real-time speed (according to observations time tags) with `replaySpeed=1`. The replay value is in fact a factor relative to real-time so that 10 means replaying 10x faster than real-time (if bandwidth permits!) and 0.1 means replaying 10x slower than real-time.\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "git -C github-com-opensensorhub-osh-core log --date=short --format='github-com-opensensorhub-osh-core@%H %ad %s' --since=2020-01-01 -i --grep=replay",
+          "bytes": 590,
+          "latency_ms": 46,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core@c70910b32a5f4c1650d859e4390ae51a864c8a27 2022-06-26 [SOS] Fixed bug preventing replaying at speed > 10x\ngithub-com-opensensorhub-osh-core@93d72e4b2822aa30c20f5af7552f1f533731c12f 2021-10-13 [SWAPI] Fixed replay stream when filtering by result time\ngithub-com-opensensorhub-osh-core@370e89911499c05e672e7e5f232026be6c223446 2021-10-08 [SWAPI] Add support for replaying historical data through websocket\ngithub-com-opensensorhub-osh-core@5d8dc4ff4ef0de11c3c3a772ef66f0452b1c49e2 2020-11-30 Added-back support for replaying historical data at arbitrary speed\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_search {\"query\":\"replaySpeed\"}",
+          "bytes": 107,
+          "latency_ms": 33,
+          "ok": true,
+          "error": null,
+          "output": "{\"provenance\":\"deterministic\",\"misses\":[{\"query\":\"replaySpeed\"}],\"truncated\":false,\"contract_version\":\"2\"}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_impact {\"query\":\"isReplayRequest\"}",
+          "bytes": 2461,
+          "latency_ms": 55,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"dependents\":{\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-SOSProviderUtils-java-SOSProviderUtils-isReplayRequest-0c0242\":{\"complete\":false,\"entries\":[{\"handle\":\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-SOSProviderUtils-java-SOSProviderUtils-isStreamingRequest-0c0242\",\"kind\":\"method\",\"line\":61,\"name\":\"isStreamingRequest\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\",\"role\":\"caller\",\"test\":false},{\"handle\":\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-SOSProviderUtils-java-SOSProviderUtils-getReplaySpeed-0c0242\",\"kind\":\"method\",\"line\":73,\"name\":\"getReplaySpeed\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\",\"role\":\"caller\",\"test\":false},{\"handle\":\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-SOSServlet-java-SOSServlet-handleRequest-0c0242\",\"kind\":\"method\",\"line\":512,\"name\":\"handleRequest\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSServlet.java\",\"repository\":\"github-com-opensensorhub-osh-core\",\"role\":\"caller\",\"test\":false}],\"note\":\"This index links a Java method or constructor only to calls whose receiver it can read from a declaration: m() and this.m() in its own class or a subclass, x.m() on a declared parameter, local variable or field, Type.m(), and new Type(...). It never links a call among overloads that take the same number of arguments, a call made through an interface or superclass method it overrides, a call chain, super.m(), a field access such as this.x.m(), a var-declared variable, a method reference, a statically imported method, a call in a field initializer or initializer block, or a call inside an anonymous or local class (#801).\",\"offset\":0,\"total\":3}},\"impact\":{\"nodes\":5,\"files\":4,\"truncated\":false},\"nodes\":[{\"handle\":\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-SOSProviderUtils-java-SOSProviderUtils-isReplayRequest-0c0242\",\"kind\":\"method\",\"lines\":[67,70],\"name\":\"isReplayRequest\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"deterministic\",\"truncated\":false}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_impact {\"query\":\"getReplaySpeed\"}",
+          "bytes": 1722,
+          "latency_ms": 42,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"dependents\":{\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-SOSProviderUtils-java-SOSProviderUtils-getReplaySpeed-0c0242\":{\"complete\":false,\"entries\":[{\"handle\":\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-HistoricalDataProvider-java-HistoricalDataProvider-getResults-1a4ea9\",\"kind\":\"method\",\"line\":189,\"name\":\"getResults\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java\",\"repository\":\"github-com-opensensorhub-osh-core\",\"role\":\"caller\",\"test\":false}],\"note\":\"This index links a Java method or constructor only to calls whose receiver it can read from a declaration: m() and this.m() in its own class or a subclass, x.m() on a declared parameter, local variable or field, Type.m(), and new Type(...). It never links a call among overloads that take the same number of arguments, a call made through an interface or superclass method it overrides, a call chain, super.m(), a field access such as this.x.m(), a var-declared variable, a method reference, a statically imported method, a call in a field initializer or initializer block, or a call inside an anonymous or local class (#801).\",\"offset\":0,\"total\":1}},\"impact\":{\"nodes\":1,\"files\":1,\"truncated\":false},\"nodes\":[{\"handle\":\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-SOSProviderUtils-java-SOSProviderUtils-getReplaySpeed-0c0242\",\"kind\":\"method\",\"lines\":[73,82],\"name\":\"getReplaySpeed\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"deterministic\",\"truncated\":false}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_context {\"query\":\"getResults\"}",
+          "bytes": 8967,
+          "latency_ms": 119,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"nodes\":[{\"body\":\"    @Override\\n    public void getResults(GetResultRequest req, Subscriber<ObsEvent> consumer) throws SOSException\\n    {\\n        Asserts.checkState(selectedDataStream != null, \\\"getResultTemplate hasn't been called\\\");\\n        String sysUID = getProcedureUID(req.getOffering());\\n        \\n        // build equivalent GetObs request\\n        var getObsReq = new GetObservationRequest();\\n        getObsReq.getProcedures().add(sysUID);\\n        getObsReq.getObservables().addAll(req.getObservables());\\n        getObsReq.getFoiIDs().addAll(req.getFoiIDs());\\n        getObsReq.setSpatialFilter(req.getSpatialFilter());\\n        getObsReq.setTemporalFilter(req.getTemporalFilter());\\n        var maxObs = servlet.config.maxRecordCount;\\n        var obsFilter = getObsFilter(getObsReq, selectedDataStream.internalId, maxObs);\\n        \\n        // check max obs count\\n        var obsCount = database.getObservationStore().countMatchingEntries(obsFilter);\\n        if (obsCount >= maxObs)\\n            throw new SOSException(SOSException.response_too_big_code, null, null, TOO_MANY_OBS_MSG);\\n        \\n        // wrap consumer to map from IObsData to DataEvent\\n        var obsConsumer = new DelegatingSubscriberAdapter<IObsData, ObsEvent>(consumer)\\n        {\\n            @Override\\n            public void onNext(IObsData item)\\n            {\\n                if (item != null)\\n                    consumer.onNext(toObsEvent(item));\\n            }\\n        };\\n        \\n        // notify consumer with subscription\\n        // if replay enable, use StreamReplaySubscription\\n        double replaySpeedFactor = SOSProviderUtils.getReplaySpeed(req);\\n        if (!Double.isNaN(replaySpeedFactor) && req.getTime() != null && req.getTime().hasBegin())\\n        {\\n            obsConsumer.onSubscribe(\\n                new StreamReplaySubscription(obsConsumer, 1000, req.getTime().begin(), replaySpeedFactor,\\n                    database.getObservationStore().select(obsFilter)) );\\n        }\\n        \\n        // else use regular StreamSubscription\\n        else\\n        {\\n            obsConsumer.onSubscribe(\\n                new StreamSubscription<>(obsConsumer, 100,\\n                    database.getObservationStore().select(obsFilter)) );\\n        }\\n    }\",\"handle\":\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-HistoricalDataProvider-java-HistoricalDataProvider-getResults-1a4ea9\",\"kind\":\"method\",\"lines\":[189,238],\"name\":\"getResults\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java\",\"relations\":{\"callee\":[{\"name\":\"GetObservationRequest\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetObservationRequest.java\",\"line\":62},{\"name\":\"getFoiIDs\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":87},{\"name\":\"getObservables\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":81},{\"name\":\"getOffering\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":63},{\"name\":\"getSpatialFilter\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":117},{\"name\":\"getTemporalFilter\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":93},{\"name\":\"getTime\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":105},{\"name\":\"SOSException\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/SOSException.java\",\"line\":65},{\"name\":\"getObservationStore\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/api/database/IObsSystemDatabase.java\",\"line\":72},{\"name\":\"DelegatingSubscriberAdapter\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/event/DelegatingSubscriberAdapter.java\",\"line\":42},{\"name\":\"StreamReplaySubscription\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java\",\"line\":61},{\"name\":\"getReplaySpeed\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java\",\"line\":73}],\"container\":[{\"name\":\"HistoricalDataProvider\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java\",\"line\":46}],\"receiver\":[{\"name\":\"HistoricalDataProvider\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java\",\"line\":46}]},\"relations_truncated\":true,\"repository\":\"github-com-opensensorhub-osh-core\"},{\"body\":\"    public void getResults(GetResultRequest req, Subscriber<ObsEvent> consumer) throws SOSException, IOException;\",\"handle\":\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-ISOSAsyncDataProvider-java-ISOSAsyncDataProvider-getResults-1a4ea9\",\"kind\":\"method\",\"lines\":[65,65],\"name\":\"getResults\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/ISOSAsyncDataProvider.java\",\"relations\":{\"caller\":[{\"name\":\"handleRequest\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSServlet.java\",\"line\":512}],\"container\":[{\"name\":\"ISOSAsyncDataProvider\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/ISOSAsyncDataProvider.java\",\"line\":43}],\"receiver\":[{\"name\":\"ISOSAsyncDataProvider\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/ISOSAsyncDataProvider.java\",\"line\":43}]},\"relations_truncated\":true,\"repository\":\"github-com-opensensorhub-osh-core\"},{\"body\":\"    @Override\\n    public void getResults(GetResultRequest req, Subscriber<ObsEvent> consumer) throws SOSException\\n    {\\n        Asserts.checkState(selectedDataStream != null, \\\"getResultTemplate hasn't been called\\\");\\n        String procUID = getProcedureUID(req.getOffering());\\n                \\n        // build obs filter for current records (i.e. 'now')\\n        // Use equivalent GetObs request\\n        var getObsReq = new GetObservationRequest();\\n        getObsReq.getProcedures().add(procUID);\\n        getObsReq.getObservables().addAll(req.getObservables());\\n        getObsReq.getFoiIDs().addAll(req.getFoiIDs());\\n        getObsReq.setSpatialFilter(req.getSpatialFilter());\\n        getObsReq.setTemporalFilter(req.getTemporalFilter());\\n        getObsReq.setTime(TimeExtent.now());\\n        var obsFilter = getObsFilter(getObsReq, selectedDataStream.internalId);\\n        \\n        // select a single datastream\\n        var dataStreams = ImmutableMap.of(selectedDataStream.internalId, selectedDataStream);\\n        \\n        // subscribe to event bus and forward all matching events\\n        subscribeAndProcessDataEvents(dataStreams, req.getTime(), obsFilter, consumer);\\n    }\",\"handle\":\"java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-StreamingDataProvider-java-StreamingDataProvider-getResults-1a4ea9\",\"kind\":\"method\",\"lines\":[128,150],\"name\":\"getResults\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/StreamingDataProvider.java\",\"relations\":{\"callee\":[{\"name\":\"GetObservationRequest\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetObservationRequest.java\",\"line\":62},{\"name\":\"getFoiIDs\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":87},{\"name\":\"getObservables\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":81},{\"name\":\"getOffering\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":63},{\"name\":\"getSpatialFilter\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":117},{\"name\":\"getTemporalFilter\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":93},{\"name\":\"getTime\",\"path\":\"lib-ogc/ogc-services-sos/src/main/java/org/vast/ows/sos/GetResultRequest.java\",\"line\":105},{\"name\":\"now\",\"path\":\"lib-ogc/swe-common-om/src/main/java/org/vast/util/TimeExtent.java\",\"line\":54},{\"name\":\"getObsFilter\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/StreamingDataProvider.java\",\"line\":153},{\"name\":\"subscribeAndProcessDataEvents\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/StreamingDataProvider.java\",\"line\":175},{\"name\":\"getProcedureUID\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SystemDataProvider.java\",\"line\":485}],\"container\":[{\"name\":\"StreamingDataProvider\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/StreamingDataProvider.java\",\"line\":53}],\"receiver\":[{\"name\":\"StreamingDataProvider\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/StreamingDataProvider.java\",\"line\":53}]},\"relations_truncated\":true,\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"deterministic\",\"truncated\":false}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_impact {\"query\":\"startReplayStream\"}",
+          "bytes": 1715,
+          "latency_ms": 44,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"dependents\":{\"java.method.sensorhub-service-consys-src-main-java-org-sensorhub-impl-service-consys-obs-ObsHandler-java-ObsHandler-startReplayStream-02fc34\":{\"complete\":false,\"entries\":[{\"handle\":\"java.method.sensorhub-service-consys-src-main-java-org-sensorhub-impl-service-consys-obs-ObsHandler-java-ObsHandler-subscribe-031b54\",\"kind\":\"method\",\"line\":222,\"name\":\"subscribe\",\"path\":\"sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java\",\"repository\":\"github-com-opensensorhub-osh-core\",\"role\":\"caller\",\"test\":false}],\"note\":\"This index links a Java method or constructor only to calls whose receiver it can read from a declaration: m() and this.m() in its own class or a subclass, x.m() on a declared parameter, local variable or field, Type.m(), and new Type(...). It never links a call among overloads that take the same number of arguments, a call made through an interface or superclass method it overrides, a call chain, super.m(), a field access such as this.x.m(), a var-declared variable, a method reference, a statically imported method, a call in a field initializer or initializer block, or a call inside an anonymous or local class (#801).\",\"offset\":0,\"total\":1}},\"impact\":{\"nodes\":1,\"files\":1,\"truncated\":false},\"nodes\":[{\"handle\":\"java.method.sensorhub-service-consys-src-main-java-org-sensorhub-impl-service-consys-obs-ObsHandler-java-ObsHandler-startReplayStream-02fc34\",\"kind\":\"method\",\"lines\":[369,456],\"name\":\"startReplayStream\",\"path\":\"sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"deterministic\",\"truncated\":false}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "doc_context {\"query\":\"how does replaying historical observations at a chosen speed work\",\"limit\":40}",
+          "bytes": 5601,
+          "latency_ms": 51,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"nodes\":[{\"handle\":\"sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md#2\",\"kind\":\"passage\",\"name\":\"sos-temporal-filtering § Temporal Filtering in SensorHub SOS § Replay Extension\",\"path\":\"sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md#0\",\"kind\":\"passage\",\"name\":\"sos-temporal-filtering § Temporal Filtering in SensorHub SOS\",\"path\":\"sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md#1\",\"kind\":\"passage\",\"name\":\"sos-temporal-filtering § Temporal Filtering in SensorHub SOS § Time Instants · Time Periods\",\"path\":\"sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"README.md#4\",\"kind\":\"passage\",\"name\":\"README § OpenSensorHub § Building · Contributing\",\"path\":\"README.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-core/src/site/markdown/sensorml-api.md#17\",\"kind\":\"passage\",\"name\":\"sensorml-api § SWE Common / SensorML API § Inputs/Outputs/Parameters\",\"path\":\"sensorhub-core/src/site/markdown/sensorml-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-core/src/site/markdown/your-first-sensor.md#17\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Output Class § Define the output data structure and encoding\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-core/src/site/markdown/your-first-sensor.md#24\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Output Class § Start/stop measurement collection thread\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-core/src/site/markdown/your-first-sensor.md#18\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Output Class § Define the output data structure and encoding\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-core/src/site/markdown/design-principles.md#3\",\"kind\":\"passage\",\"name\":\"design-principles § Design Principles § Web Service Modules\",\"path\":\"sensorhub-core/src/site/markdown/design-principles.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"lib-ogc/ogc-services-sos/src/test/resources/org/vast/ows/sos/test/examples_v20/core/GetObservationKVP.txt#0\",\"kind\":\"passage\",\"name\":\"GetObservationKVP § passage 1\",\"path\":\"lib-ogc/ogc-services-sos/src/test/resources/org/vast/ows/sos/test/examples_v20/core/GetObservationKVP.txt\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"README.md#2\",\"kind\":\"passage\",\"name\":\"README § OpenSensorHub § License · Using\",\"path\":\"README.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-core/src/site/markdown/your-first-sensor.md#19\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Output Class § Define the output data structure and encoding\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"README.md#3\",\"kind\":\"passage\",\"name\":\"README § OpenSensorHub § Using § Gradle · Maven\",\"path\":\"README.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-core/src/site/markdown/design-principles.md#2\",\"kind\":\"passage\",\"name\":\"design-principles § Design Principles § Persistence/Storage Modules\",\"path\":\"sensorhub-core/src/site/markdown/design-principles.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"lib-ogc/ogc-services-sos/src/test/resources/org/vast/ows/sos/test/examples_v20/resultHandling/GetResultTemplateKVP.txt#0\",\"kind\":\"passage\",\"name\":\"GetResultTemplateKVP § passage 1\",\"path\":\"lib-ogc/ogc-services-sos/src/test/resources/org/vast/ows/sos/test/examples_v20/resultHandling/GetResultTemplateKVP.txt\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"lib-ogc/ogc-services-sos/src/test/resources/org/vast/ows/sos/test/examples_v20/resultHandling/GetResultKVP.txt#0\",\"kind\":\"passage\",\"name\":\"GetResultKVP § passage 1\",\"path\":\"lib-ogc/ogc-services-sos/src/test/resources/org/vast/ows/sos/test/examples_v20/resultHandling/GetResultKVP.txt\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-core/src/site/markdown/sensorml-api.md#0\",\"kind\":\"passage\",\"name\":\"sensorml-api § SWE Common / SensorML API\",\"path\":\"sensorhub-core/src/site/markdown/sensorml-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-core/src/site/markdown/design-principles.md#0\",\"kind\":\"passage\",\"name\":\"design-principles § Design Principles · The Event Bus\",\"path\":\"sensorhub-core/src/site/markdown/design-principles.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"sensorhub-core/src/site/markdown/sensornet-api.md#4\",\"kind\":\"passage\",\"name\":\"sensornet-api § Sensor Network API § Network Output\",\"path\":\"sensorhub-core/src/site/markdown/sensornet-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"handle\":\"README.md#1\",\"kind\":\"passage\",\"name\":\"README § OpenSensorHub\",\"path\":\"README.md\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"lexical\",\"truncated\":false}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "graph_search {\"query\":\"commits that added or fixed replay of historical observations\"}",
+          "bytes": 8133,
+          "latency_ms": 48,
+          "ok": true,
+          "error": null,
+          "output": "{\"retrieval\":{\"rung\":\"entities_only\",\"community_backed\":false,\"answer_source\":\"template\",\"note\":\"NOT community-backed: these are word-search hits, not community or thematic reasoning — enable graph.enable_clustering for community-backed answers. The answer text is a deterministic template built from these results, not LLM-synthesized.\"},\"answer\":\"Found 2833 matching entities in 3 groups. Showing the first 100.\",\"matches\":[{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.web.chunk.sensorhub-service-swe_2fsrc_2fsite_2fmarkdown_2fsos-temporal-filtering_2emd_230002\",\"type\":\"chunk\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"sos-temporal-filtering § Temporal Filtering in SensorHub SOS § Replay Extension\",\"relevance\":24.831367922517217},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.5ad3769e5eeb195ae4db33490e65501d7105b05f\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Fixed bug in replay mode when waiting time is negative\",\"relevance\":19.574332389530632},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.93d72e4b2822aa30c20f5af7552f1f533731c12f\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[SWAPI] Fixed replay stream when filtering by result time\",\"relevance\":19.574332389530632},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.c9a9ec610edbaf31228746a9954e0839088c3195\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Fixed bug preventing correct handling of replay speed factor\",\"relevance\":19.574332389530632},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.0bc72883cd641fcc0fd01e9307def32b137aca46\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added replay example\",\"relevance\":19.451997628857537},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.135b1182d380620862a14097ec938f89b77c7df3\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added support for replaySpeed request parameter\",\"relevance\":18.73638217774392},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.46b0a8ca376e0f2b3415437c9b75ae8a07840cc7\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added support for replaySpeed request parameter\",\"relevance\":18.73638217774392},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.class.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-HistoricalDataProvider-java-HistoricalDataProvider\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"HistoricalDataProvider\",\"relevance\":18.733804871677343},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.ae5fcf3e8f81a16284b94ce65b5622745538483c\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added more SOS links for historical and live requests\",\"relevance\":17.5001920887027},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.5d8dc4ff4ef0de11c3c3a772ef66f0452b1c49e2\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added-back support for replaying historical data at arbitrary speed\",\"relevance\":17.290725800380443},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.d93f8013b06c2cb5e2dbb96ee564d90c1fb9efbc\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added demo pages for historical IMU data and dual videos\",\"relevance\":17.290725800380443},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.var.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-SOSServiceConfig-java-SOSServiceConfig-maxObsCount\",\"type\":\"var\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"maxObsCount\",\"relevance\":16.81093794089059},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.adda4b812224825bda4f88e94a2996b03eed6748\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Fixed 2 remaining bugs caused by refactoring in 3 last commits\",\"relevance\":16.218328757717845},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-api-database-IDatabase-java-IDatabase-commit-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"commit\",\"relevance\":15.374580551565796},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.27982628a1f56782457e20a38a090ff03039a884\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Merged in changes from commit: Added outputs to process admin panel\",\"relevance\":15.12597632494503},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.git.commit.3fbf07898209f40bb0225ef6145bd837b6c4fe46\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Merged in changes from commit: Added parameter tasking to process admin panel\",\"relevance\":14.94706930988104},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-api-database-IObsSystemDatabase-java-IObsSystemDatabase-getObservationStore-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"getObservationStore\",\"relevance\":14.864272621383222},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-HistoricalDataProvider-java-HistoricalDataProvider-StreamReplaySubscription-request-2432b2\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"request\",\"relevance\":14.033023288774949},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.method.lib-ogc-swe-common-core-src-main-java-org-vast-json-JsonReaderWithBuffer-java-JsonReaderWithBuffer-startReplay-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"startReplay\",\"relevance\":13.73157673125431},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-SOSProviderUtils-java-SOSProviderUtils-getReplaySpeed-0c0242\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"getReplaySpeed\",\"relevance\":13.655502509459229},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.var.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-HistoricalDataProvider-java-HistoricalDataProvider-StreamReplaySubscription-replayTimer\",\"type\":\"var\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"replayTimer\",\"relevance\":13.537505142518361},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.method.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-MVObsSystemDatabaseDescriptor-java-MVObsSystemDatabaseDescriptor-getModuleDescription-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"getModuleDescription\",\"relevance\":13.511133176393098},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-SOSProviderUtils-java-SOSProviderUtils-isReplayRequest-0c0242\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"isReplayRequest\",\"relevance\":13.446764953175995},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.var.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-HistoricalDataProvider-java-HistoricalDataProvider-StreamReplaySubscription-replaySpeedFactor\",\"type\":\"var\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"replaySpeedFactor\",\"relevance\":13.418119336193334},{\"id\":\"c360.semsource-cef296.github-com-opensensorhub-osh-core.java.class.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-HistoricalDataProvider-java-HistoricalDataProvider-StreamReplaySubscription\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"StreamReplaySubscription\",\"relevance\":13.26964778885693}],\"total_matches\":2833,\"truncated\":true}\n"
+        }
+      ]
+    }
+  ]
+}

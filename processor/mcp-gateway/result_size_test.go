@@ -81,7 +81,7 @@ func TestResultSizeHeadingsByDefault(t *testing.T) {
 	sameJSON(t, text, `{"provenance":"lexical","truncated":true,"deferred":false,`+
 		`"misses":[{"query":"x"}],"unhydrated":[{"handle":"a.b.c.web.passage.gone","reason":"not_found"}],`+
 		`"nodes":[`+
-		`{"name":"Flake policy","path":"AGENTS.md","fragment":"merge","handle":"a.b.c.web.passage.p-1","repository":"c"},`+
+		`{"name":"Flake policy","path":"AGENTS.md","handle":"a.b.c.web.passage.p-1","repository":"c"},`+
 		`{"name":"Merge check","path":"docs/merge.md","handle":"a.b.c.web.passage.p-2","body_reason":"not_found","repository":"c"}]}`)
 }
 
