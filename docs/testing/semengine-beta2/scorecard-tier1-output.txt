@@ -1,0 +1,72 @@
+task: [scorecard:tier1] go build -o "/var/folders/br/kx2d2mjd4q5f_wv0x7124g_h0000gn/T//semengine-scorecard" ./internal/harness/scorecard
+task: [scorecard:tier1] "/var/folders/br/kx2d2mjd4q5f_wv0x7124g_h0000gn/T//semengine-scorecard" -commit 643b2c52e81f82203ec04a2549ef1fb575f239ac -tree clean -url http://127.0.0.1:18081/v1 -model Snowflake/snowflake-arctic-embed-s -query-prefix 'Represent this sentence for searching relevant passages: ' -provider ghcr.io/c360studio/semembed:0.2.1@sha256:22ea57c60e33bcb8ae9bfd4f08888340824ed48dbc0c85b981b19a69557a292e
+go: go1.27.5 darwin/amd64
+commit: 643b2c52e81f82203ec04a2549ef1fb575f239ac (tree clean)
+provider: http://127.0.0.1:18081/v1 (ghcr.io/c360studio/semembed:0.2.1@sha256:22ea57c60e33bcb8ae9bfd4f08888340824ed48dbc0c85b981b19a69557a292e)
+model asked for: "Snowflake/snowflake-arctic-embed-s"
+model the reply names: "Snowflake/snowflake-arctic-embed-s"
+query prefix: "Represent this sentence for searching relevant passages: "
+embedded text: values of predicates ending ".content" (section bodies)
+corpus: 2000 sections, 500 questions, each asked 100 deep
+2026/12/30 15:26:01 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.9.3
+  API Version: 1.56
+  Operating System: Docker Desktop
+  Total Memory: 24028 MB
+  Labels:
+    com.docker.desktop.address=unix://~/Library/Containers/com.docker.docker/Data/docker-cli.sock
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///var/run/docker.sock
+  Resolved Docker Socket Path: /var/run/docker.sock
+  Test SessionID: f02abce89fa86ece4e16bf40c2ac3804b3257ce481e82357303a909f9fab1d7f
+  Test ProcessID: d06d127b-7246-4f7d-960b-f3dadc37aaf9
+2026/12/30 15:26:01 🐳 Creating container for image nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
+2026/12/30 15:26:02 ✅ Container created: e0b4b23df72a
+2026/12/30 15:26:02 🐳 Starting container: e0b4b23df72a
+2026/12/30 15:26:02 ✅ Container started: e0b4b23df72a
+2026/12/30 15:26:02 ⏳ Waiting for container id e0b4b23df72a image: nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523. Waiting for: log message "Server is ready"
+2026/12/30 15:26:02 🔔 Container is ready: e0b4b23df72a
+2026/12/30 15:26:02 INFO Connecting to NATS urls=nats://localhost:52190
+2026/12/30 15:26:02 INFO Successfully connected to NATS urls=nats://localhost:52190
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=ENTITY_STATES
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=GRAPH_INGEST_APPLIED_SEQ
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=GRAPH_STATUS
+2026/12/30 15:26:02 INFO JetStream consumer acknowledgement policy applied component=graph-ingest port=entity_stream stream=ENTITY consumer=graph-ingest-entity-wildcard policy_source=server requested_max_ack_pending=0 effective_max_ack_pending=1000
+2026/12/30 15:26:02 INFO query handlers registered component=graph-ingest subjects="[graph.ingest.query.entity graph.ingest.query.batch graph.ingest.query.prefix graph.ingest.query.prefixIDs graph.ingest.query.appliedSequence]"
+2026/12/30 15:26:02 INFO mutation handlers registered component=graph-ingest subjects="[graph.mutation.entity.create graph.mutation.entity.reconcile graph.mutation.triple.append graph.mutation.entity.delete]"
+2026/12/30 15:26:02 INFO component started component=graph-ingest component=graph-ingest start_time=2026-12-30T15:26:02.480-06:00
+2026/12/30 15:26:02 INFO resource available component=graph-index resource=ENTITY_STATES attempt=1
+2026/12/30 15:26:02 INFO Using existing KV bucket bucket=GRAPH_STATUS
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=OUTGOING_INDEX
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=INCOMING_INDEX
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=ALIAS_INDEX
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=PREDICATE_INDEX
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=NAME_INDEX
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=GRAPH_INDEX_RECORDS
+2026/12/30 15:26:02 INFO initial build in progress component=graph-index key=graph-index delivered=0 observed_revision=0 indexed_revision=0
+2026/12/30 15:26:02 INFO query handlers registered component=graph-index subjects="[graph.index.query.outgoing graph.index.query.incoming graph.index.query.alias graph.index.query.predicate graph.index.query.predicateList graph.index.query.predicateStats graph.index.query.predicateCompound graph.index.query.byName]"
+2026/12/30 15:26:02 INFO resource available component=graph-lexical resource=ENTITY_STATES attempt=1
+2026/12/30 15:26:02 INFO Using existing KV bucket bucket=GRAPH_STATUS
+2026/12/30 15:26:02 INFO query handlers registered component=graph-lexical subjects=[graph.lexical.query.search]
+2026/12/30 15:26:02 INFO resource available component=graph-embedding resource=ENTITY_STATES attempt=1
+2026/12/30 15:26:02 INFO Using existing KV bucket bucket=GRAPH_STATUS
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=EMBEDDING_INDEX
+2026/12/30 15:26:02 INFO Created new KV bucket bucket=EMBEDDING_DEDUP
+2026/12/30 15:26:02 INFO initial build in progress component=graph-embedding key=graph-embedding delivered=0 observed_revision=0 indexed_revision=0
+2026/12/30 15:26:02 INFO Embedding worker running component=graph-embedding workers=5
+2026/12/30 15:26:02 INFO query handlers registered component=graph-embedding subjects="[graph.embedding.query.search graph.embedding.query.similar]"
+2026/12/30 15:26:02 WARN community view unavailable; searches answer without group records until it opens again component=graph-query error="framework bucket \"COMMUNITY_INDEX\" is not ready: its owner (graph-clustering) has not provisioned it in this deployment" retry_in=5s
+2026/12/30 15:26:02 INFO query handlers registered component=graph-query subjects="[graph.query.entity graph.query.batch graph.query.prefix graph.query.prefixIDs graph.query.byName graph.query.predicate graph.query.entityByAlias graph.query.relationships graph.query.pathSearch graph.query.hierarchyStats graph.query.summary graph.query.localSearch graph.query.globalSearch graph.query.searchGraph graph.query.mergedSearch graph.query.semantic graph.query.similar graph.query.spatial graph.query.temporal]"
+sections: written and in the word index in 32.47s, in the vector index in 2m34.886s; 384 dimensions
+sections the semantic verb answered only when asked by their own body: 0
+questions: 500 in 29.549s, each through all three verbs
+words, globalSearch        R@1  24.6%  R@10  56.0%  MRR 0.357  over 500 questions
+vectors, semantic          R@1  28.2%  R@10  52.0%  MRR 0.361  over 500 questions
+merged, searchGraph        R@1  31.2%  R@10  61.6%  MRR 0.410  over 500 questions
+floor: merged R@10 at least 60.0%, MRR at least 0.400, R@10 not below either single row
+verdict: holds tier 1's floor
+2026/12/30 15:29:08 INFO component stopped gracefully component=graph-ingest component=graph-ingest
+2026/12/30 15:29:08 🐳 Stopping container: e0b4b23df72a
+2026/12/30 15:29:08 ✅ Container stopped: e0b4b23df72a
+2026/12/30 15:29:08 🐳 Terminating container: e0b4b23df72a
+2026/12/30 15:29:08 🚫 Container terminated: e0b4b23df72a

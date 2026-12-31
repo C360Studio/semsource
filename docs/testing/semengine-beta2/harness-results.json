@@ -1,0 +1,1246 @@
+[
+  {
+    "run": "tier0-foundation",
+    "profile": "foundation",
+    "semengine_slices": [
+      0
+    ],
+    "started": "2026-12-30T21:30:34.697508Z",
+    "binary_sha256": "1f5ff9620de97a51ec68828848ab5267378744d8600cedffaec1c190e5747c3c",
+    "corpus_sha256": "9724050f1ebdc0623460557bd4bb5c73c9b2591b4032737b79f9e7db821b0258",
+    "passed": 64,
+    "failed": 0,
+    "observations": [
+      {
+        "name": "ingestion_ready",
+        "passed": true
+      },
+      {
+        "name": "governed_identity_authority",
+        "passed": true
+      },
+      {
+        "name": "initial_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_run",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "initial_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "initial_provenance",
+        "passed": true
+      },
+      {
+        "name": "initial_exact_content",
+        "passed": true
+      },
+      {
+        "name": "cold_duplicate_name_anchors",
+        "passed": true
+      },
+      {
+        "name": "cold_exact_absence",
+        "passed": true
+      },
+      {
+        "name": "cold_semantic_disabled_contract",
+        "passed": true
+      },
+      {
+        "name": "cold_doc_exact_passage_content",
+        "passed": true
+      },
+      {
+        "name": "warm_duplicate_name_anchors",
+        "passed": true
+      },
+      {
+        "name": "warm_exact_absence",
+        "passed": true
+      },
+      {
+        "name": "warm_semantic_disabled_contract",
+        "passed": true
+      },
+      {
+        "name": "warm_doc_exact_passage_content",
+        "passed": true
+      },
+      {
+        "name": "edited_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_run",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "edited_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "edited_provenance",
+        "passed": true
+      },
+      {
+        "name": "edited_exact_content",
+        "passed": true
+      },
+      {
+        "name": "deleted_lifecycle_pass",
+        "passed": true
+      },
+      {
+        "name": "deleted_retains_stale_history",
+        "passed": true
+      },
+      {
+        "name": "deleted_query_visibility",
+        "passed": true
+      },
+      {
+        "name": "recreated_lifecycle_pass",
+        "passed": true
+      },
+      {
+        "name": "recreated_same_identity_not_stale",
+        "passed": true
+      },
+      {
+        "name": "recreated_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_run",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "recreated_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "recreated_provenance",
+        "passed": true
+      },
+      {
+        "name": "recreated_exact_content",
+        "passed": true
+      },
+      {
+        "name": "application_restart_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "application_restart_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_run",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "application_restart_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "application_restart_provenance",
+        "passed": true
+      },
+      {
+        "name": "application_restart_exact_content",
+        "passed": true
+      },
+      {
+        "name": "accepted_unindexed_before_broker_restart",
+        "passed": true
+      },
+      {
+        "name": "pending_broker_restart_forced_exit",
+        "passed": true
+      },
+      {
+        "name": "durable_transport_survives_broker_restart",
+        "passed": true
+      },
+      {
+        "name": "authority_survives_broker_restart_before_reingest",
+        "passed": true
+      },
+      {
+        "name": "content_survives_broker_restart_before_reingest",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_run",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_provenance",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_exact_content",
+        "passed": true
+      },
+      {
+        "name": "rpc_collision_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "rpc_wildcard_collision_reproduced",
+        "passed": true
+      },
+      {
+        "name": "rpc_wildcard_startup_refused",
+        "passed": true
+      }
+    ],
+    "nats_image": "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
+  },
+  {
+    "run": "tier0-lifecycle-original",
+    "profile": "foundation-desired-lifecycle-correction",
+    "semengine_slices": [
+      0
+    ],
+    "started": "2026-12-30T21:30:53.873361Z",
+    "binary_sha256": "1f5ff9620de97a51ec68828848ab5267378744d8600cedffaec1c190e5747c3c",
+    "corpus_sha256": "c972f68cc82863046b147a5a68fc1e48a75fa016768afda9113da264e5f416bb",
+    "passed": 33,
+    "failed": 0,
+    "observations": [
+      {
+        "name": "initial_settled",
+        "passed": true
+      },
+      {
+        "name": "governed_identity_authority",
+        "passed": true
+      },
+      {
+        "name": "initial_target_current",
+        "passed": true
+      },
+      {
+        "name": "sibling_source_facts_captured",
+        "passed": true
+      },
+      {
+        "name": "fresh_boot_has_no_private_lifecycle_bucket",
+        "passed": true
+      },
+      {
+        "name": "initial_complete_desired_envelope_captured",
+        "passed": true
+      },
+      {
+        "name": "target_facts_and_exact_content_captured",
+        "passed": true
+      },
+      {
+        "name": "initial_graph.lifecycle.source_unavailable",
+        "passed": true
+      },
+      {
+        "name": "initial_graph.lifecycle.run_unavailable",
+        "passed": true
+      },
+      {
+        "name": "initial_lifecycle_http_gone",
+        "passed": true
+      },
+      {
+        "name": "initial_refusals_preserve_target_revisions",
+        "passed": true
+      },
+      {
+        "name": "desired_remove_receipt",
+        "passed": true
+      },
+      {
+        "name": "remove_keeps_current_producer_admitted",
+        "passed": true
+      },
+      {
+        "name": "disabled_envelope_retained_before_restart",
+        "passed": true
+      },
+      {
+        "name": "repeated_successful_remove_is_not_found",
+        "passed": true
+      },
+      {
+        "name": "desired_remove_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "disabled_producer_absent_after_restart",
+        "passed": true
+      },
+      {
+        "name": "disabled_envelope_survives_restart",
+        "passed": true
+      },
+      {
+        "name": "removed_boot_has_no_private_lifecycle_bucket",
+        "passed": true
+      },
+      {
+        "name": "removal_retains_exact_target_sibling_facts_and_content",
+        "passed": true
+      },
+      {
+        "name": "removed_graph.lifecycle.source_unavailable",
+        "passed": true
+      },
+      {
+        "name": "removed_graph.lifecycle.run_unavailable",
+        "passed": true
+      },
+      {
+        "name": "removed_lifecycle_http_gone",
+        "passed": true
+      },
+      {
+        "name": "removed_refusals_preserve_target_revisions",
+        "passed": true
+      },
+      {
+        "name": "desired_readd_receipt",
+        "passed": true
+      },
+      {
+        "name": "readd_waits_for_next_boot",
+        "passed": true
+      },
+      {
+        "name": "readd_retains_enabled_desired_envelope",
+        "passed": true
+      },
+      {
+        "name": "desired_readd_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "readded_producer_admitted_after_restart",
+        "passed": true
+      },
+      {
+        "name": "enabled_envelope_survives_restart",
+        "passed": true
+      },
+      {
+        "name": "readded_boot_has_no_private_lifecycle_bucket",
+        "passed": true
+      },
+      {
+        "name": "readd_preserves_exact_target_sibling_facts_and_content",
+        "passed": true
+      },
+      {
+        "name": "cleanup_checked_process_exit",
+        "passed": true
+      }
+    ],
+    "nats_image": "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
+  },
+  {
+    "run": "tier0-lifecycle-runtime-added",
+    "profile": "foundation-desired-lifecycle-correction",
+    "semengine_slices": [
+      0
+    ],
+    "started": "2026-12-30T21:30:56.676732Z",
+    "binary_sha256": "1f5ff9620de97a51ec68828848ab5267378744d8600cedffaec1c190e5747c3c",
+    "corpus_sha256": "c972f68cc82863046b147a5a68fc1e48a75fa016768afda9113da264e5f416bb",
+    "passed": 37,
+    "failed": 0,
+    "observations": [
+      {
+        "name": "initial_settled",
+        "passed": true
+      },
+      {
+        "name": "governed_identity_authority",
+        "passed": true
+      },
+      {
+        "name": "runtime_add_receipt",
+        "passed": true
+      },
+      {
+        "name": "runtime_add_deferred",
+        "passed": true
+      },
+      {
+        "name": "runtime_add_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "runtime_add_admitted",
+        "passed": true
+      },
+      {
+        "name": "initial_target_current",
+        "passed": true
+      },
+      {
+        "name": "sibling_source_facts_captured",
+        "passed": true
+      },
+      {
+        "name": "fresh_boot_has_no_private_lifecycle_bucket",
+        "passed": true
+      },
+      {
+        "name": "initial_complete_desired_envelope_captured",
+        "passed": true
+      },
+      {
+        "name": "target_facts_and_exact_content_captured",
+        "passed": true
+      },
+      {
+        "name": "initial_graph.lifecycle.source_unavailable",
+        "passed": true
+      },
+      {
+        "name": "initial_graph.lifecycle.run_unavailable",
+        "passed": true
+      },
+      {
+        "name": "initial_lifecycle_http_gone",
+        "passed": true
+      },
+      {
+        "name": "initial_refusals_preserve_target_revisions",
+        "passed": true
+      },
+      {
+        "name": "desired_remove_receipt",
+        "passed": true
+      },
+      {
+        "name": "remove_keeps_current_producer_admitted",
+        "passed": true
+      },
+      {
+        "name": "disabled_envelope_retained_before_restart",
+        "passed": true
+      },
+      {
+        "name": "repeated_successful_remove_is_not_found",
+        "passed": true
+      },
+      {
+        "name": "desired_remove_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "disabled_producer_absent_after_restart",
+        "passed": true
+      },
+      {
+        "name": "disabled_envelope_survives_restart",
+        "passed": true
+      },
+      {
+        "name": "removed_boot_has_no_private_lifecycle_bucket",
+        "passed": true
+      },
+      {
+        "name": "removal_retains_exact_target_sibling_facts_and_content",
+        "passed": true
+      },
+      {
+        "name": "removed_graph.lifecycle.source_unavailable",
+        "passed": true
+      },
+      {
+        "name": "removed_graph.lifecycle.run_unavailable",
+        "passed": true
+      },
+      {
+        "name": "removed_lifecycle_http_gone",
+        "passed": true
+      },
+      {
+        "name": "removed_refusals_preserve_target_revisions",
+        "passed": true
+      },
+      {
+        "name": "desired_readd_receipt",
+        "passed": true
+      },
+      {
+        "name": "readd_waits_for_next_boot",
+        "passed": true
+      },
+      {
+        "name": "readd_retains_enabled_desired_envelope",
+        "passed": true
+      },
+      {
+        "name": "desired_readd_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "readded_producer_admitted_after_restart",
+        "passed": true
+      },
+      {
+        "name": "enabled_envelope_survives_restart",
+        "passed": true
+      },
+      {
+        "name": "readded_boot_has_no_private_lifecycle_bucket",
+        "passed": true
+      },
+      {
+        "name": "readd_preserves_exact_target_sibling_facts_and_content",
+        "passed": true
+      },
+      {
+        "name": "cleanup_checked_process_exit",
+        "passed": true
+      }
+    ],
+    "nats_image": "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
+  },
+  {
+    "run": "tier0-statistical",
+    "profile": "bm25",
+    "semengine_slices": [
+      0,
+      1
+    ],
+    "started": "2026-12-30T21:30:46.62722Z",
+    "binary_sha256": "1f5ff9620de97a51ec68828848ab5267378744d8600cedffaec1c190e5747c3c",
+    "corpus_sha256": "9724050f1ebdc0623460557bd4bb5c73c9b2591b4032737b79f9e7db821b0258",
+    "passed": 67,
+    "failed": 0,
+    "observations": [
+      {
+        "name": "ingestion_ready",
+        "passed": true
+      },
+      {
+        "name": "governed_identity_authority",
+        "passed": true
+      },
+      {
+        "name": "initial_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_run",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "initial_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "initial_provenance",
+        "passed": true
+      },
+      {
+        "name": "initial_exact_content",
+        "passed": true
+      },
+      {
+        "name": "cold_duplicate_name_anchors",
+        "passed": true
+      },
+      {
+        "name": "cold_exact_absence",
+        "passed": true
+      },
+      {
+        "name": "cold_code_scope_before_limit",
+        "passed": true
+      },
+      {
+        "name": "cold_doc_scope_before_limit",
+        "passed": true
+      },
+      {
+        "name": "cold_doc_exact_passage_content",
+        "passed": true
+      },
+      {
+        "name": "warm_duplicate_name_anchors",
+        "passed": true
+      },
+      {
+        "name": "warm_exact_absence",
+        "passed": true
+      },
+      {
+        "name": "warm_code_scope_before_limit",
+        "passed": true
+      },
+      {
+        "name": "warm_doc_scope_before_limit",
+        "passed": true
+      },
+      {
+        "name": "warm_doc_exact_passage_content",
+        "passed": true
+      },
+      {
+        "name": "graph_search_public_query",
+        "passed": true
+      },
+      {
+        "name": "edited_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_run",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "edited_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "edited_provenance",
+        "passed": true
+      },
+      {
+        "name": "edited_exact_content",
+        "passed": true
+      },
+      {
+        "name": "deleted_lifecycle_pass",
+        "passed": true
+      },
+      {
+        "name": "deleted_retains_stale_history",
+        "passed": true
+      },
+      {
+        "name": "deleted_query_visibility",
+        "passed": true
+      },
+      {
+        "name": "recreated_lifecycle_pass",
+        "passed": true
+      },
+      {
+        "name": "recreated_same_identity_not_stale",
+        "passed": true
+      },
+      {
+        "name": "recreated_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_run",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "recreated_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "recreated_provenance",
+        "passed": true
+      },
+      {
+        "name": "recreated_exact_content",
+        "passed": true
+      },
+      {
+        "name": "application_restart_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "application_restart_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_run",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "application_restart_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "application_restart_provenance",
+        "passed": true
+      },
+      {
+        "name": "application_restart_exact_content",
+        "passed": true
+      },
+      {
+        "name": "accepted_unindexed_before_broker_restart",
+        "passed": true
+      },
+      {
+        "name": "pending_broker_restart_forced_exit",
+        "passed": true
+      },
+      {
+        "name": "durable_transport_survives_broker_restart",
+        "passed": true
+      },
+      {
+        "name": "authority_survives_broker_restart_before_reingest",
+        "passed": true
+      },
+      {
+        "name": "content_survives_broker_restart_before_reingest",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_run",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_provenance",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_exact_content",
+        "passed": true
+      },
+      {
+        "name": "rpc_collision_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "rpc_wildcard_collision_reproduced",
+        "passed": true
+      },
+      {
+        "name": "rpc_wildcard_startup_refused",
+        "passed": true
+      }
+    ],
+    "nats_image": "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
+  },
+  {
+    "run": "tier1-neural",
+    "profile": "neural",
+    "semengine_slices": [
+      0,
+      2
+    ],
+    "started": "2026-12-30T21:32:34.761877Z",
+    "binary_sha256": "1f5ff9620de97a51ec68828848ab5267378744d8600cedffaec1c190e5747c3c",
+    "corpus_sha256": "9724050f1ebdc0623460557bd4bb5c73c9b2591b4032737b79f9e7db821b0258",
+    "passed": 72,
+    "failed": 0,
+    "observations": [
+      {
+        "name": "provider_metrics_before",
+        "passed": true
+      },
+      {
+        "name": "ingestion_ready",
+        "passed": true
+      },
+      {
+        "name": "semantic_index_ready",
+        "passed": true
+      },
+      {
+        "name": "governed_identity_authority",
+        "passed": true
+      },
+      {
+        "name": "initial_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_run",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "initial_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "initial_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "initial_provenance",
+        "passed": true
+      },
+      {
+        "name": "initial_exact_content",
+        "passed": true
+      },
+      {
+        "name": "cold_duplicate_name_anchors",
+        "passed": true
+      },
+      {
+        "name": "cold_exact_absence",
+        "passed": true
+      },
+      {
+        "name": "cold_code_scope_before_limit",
+        "passed": true
+      },
+      {
+        "name": "cold_doc_scope_before_limit",
+        "passed": true
+      },
+      {
+        "name": "cold_doc_exact_passage_content",
+        "passed": true
+      },
+      {
+        "name": "provider_metrics_after_cold",
+        "passed": true
+      },
+      {
+        "name": "warm_duplicate_name_anchors",
+        "passed": true
+      },
+      {
+        "name": "warm_exact_absence",
+        "passed": true
+      },
+      {
+        "name": "warm_code_scope_before_limit",
+        "passed": true
+      },
+      {
+        "name": "warm_doc_scope_before_limit",
+        "passed": true
+      },
+      {
+        "name": "warm_doc_exact_passage_content",
+        "passed": true
+      },
+      {
+        "name": "provider_metrics_after_warm",
+        "passed": true
+      },
+      {
+        "name": "neural_paraphrase",
+        "passed": true
+      },
+      {
+        "name": "graph_search_public_query",
+        "passed": true
+      },
+      {
+        "name": "edited_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_run",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "edited_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "edited_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "edited_provenance",
+        "passed": true
+      },
+      {
+        "name": "edited_exact_content",
+        "passed": true
+      },
+      {
+        "name": "deleted_lifecycle_pass",
+        "passed": true
+      },
+      {
+        "name": "deleted_retains_stale_history",
+        "passed": true
+      },
+      {
+        "name": "deleted_query_visibility",
+        "passed": true
+      },
+      {
+        "name": "recreated_lifecycle_pass",
+        "passed": true
+      },
+      {
+        "name": "recreated_same_identity_not_stale",
+        "passed": true
+      },
+      {
+        "name": "recreated_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_run",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "recreated_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "recreated_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "recreated_provenance",
+        "passed": true
+      },
+      {
+        "name": "recreated_exact_content",
+        "passed": true
+      },
+      {
+        "name": "application_restart_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "application_restart_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_run",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "application_restart_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "application_restart_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "application_restart_provenance",
+        "passed": true
+      },
+      {
+        "name": "application_restart_exact_content",
+        "passed": true
+      },
+      {
+        "name": "accepted_unindexed_before_broker_restart",
+        "passed": true
+      },
+      {
+        "name": "pending_broker_restart_forced_exit",
+        "passed": true
+      },
+      {
+        "name": "durable_transport_survives_broker_restart",
+        "passed": true
+      },
+      {
+        "name": "authority_survives_broker_restart_before_reingest",
+        "passed": true
+      },
+      {
+        "name": "content_survives_broker_restart_before_reingest",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_persisted_authority",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_run",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_greet_alpha",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_greet_beta",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_entity_farewell",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_exact_relationship",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_provenance",
+        "passed": true
+      },
+      {
+        "name": "broker_restart_reingested_exact_content",
+        "passed": true
+      },
+      {
+        "name": "rpc_collision_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "rpc_wildcard_collision_reproduced",
+        "passed": true
+      },
+      {
+        "name": "rpc_wildcard_startup_refused",
+        "passed": true
+      }
+    ],
+    "nats_image": "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
+  },
+  {
+    "run": "tier1-provider-faults",
+    "profile": "neural-provider-faults",
+    "semengine_slices": [
+      2
+    ],
+    "started": "2026-12-30T21:31:22.910828Z",
+    "binary_sha256": "1f5ff9620de97a51ec68828848ab5267378744d8600cedffaec1c190e5747c3c",
+    "corpus_sha256": "9724050f1ebdc0623460557bd4bb5c73c9b2591b4032737b79f9e7db821b0258",
+    "passed": 15,
+    "failed": 0,
+    "observations": [
+      {
+        "name": "provider_metrics_before",
+        "passed": true
+      },
+      {
+        "name": "initial_semantic_index_ready",
+        "passed": true
+      },
+      {
+        "name": "real_provider_initial_merge",
+        "passed": true
+      },
+      {
+        "name": "outage_search_answers_words_and_says_so",
+        "passed": true
+      },
+      {
+        "name": "outage_fusion_answers_words_as_lexical",
+        "passed": true
+      },
+      {
+        "name": "outage_embedding_failure_degrades_index",
+        "passed": true
+      },
+      {
+        "name": "stalled_provider_is_bounded_by_the_merge_wait",
+        "passed": true
+      },
+      {
+        "name": "recovery_merges_again",
+        "passed": true
+      },
+      {
+        "name": "failed_embedding_retried_after_recovery",
+        "passed": true
+      },
+      {
+        "name": "restart_checked_exit",
+        "passed": true
+      },
+      {
+        "name": "restart_semantic_index_ready",
+        "passed": true
+      },
+      {
+        "name": "restart_keeps_recovered_entity_embedded",
+        "passed": true
+      },
+      {
+        "name": "restart_keeps_stored_vectors",
+        "passed": true
+      },
+      {
+        "name": "provider_metrics_after_recovery",
+        "passed": true
+      },
+      {
+        "name": "cleanup_checked_process_exit",
+        "passed": true
+      }
+    ],
+    "nats_image": "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
+  }
+]
