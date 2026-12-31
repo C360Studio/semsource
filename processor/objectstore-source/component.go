@@ -331,11 +331,17 @@ func (c *Component) runSeed(ctx context.Context) error {
 func (c *Component) ingestOnce(ctx context.Context) error {
 	result, err := c.handler.IngestEntityStates(ctx, c.sourceCfg)
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return fmt.Errorf("object-store ingest: %w", ctxErr)
+		}
+		// The returned error reaches last_error and the log too, so it is the
+		// safe description, not the cause wrapped.
+		safe := c.safeFailure(err)
 		c.ingestErrors.Add(1)
 		c.bucketUnreachable.Enter(c.logger,
 			"object-store listing is failing — nothing is being ingested and nothing will be retracted",
-			"bucket", c.config.Bucket, "prefix", c.config.Prefix, "error", err)
-		return err
+			"bucket", c.config.Bucket, "prefix", c.config.Prefix, "error", safe)
+		return errors.New(safe)
 	}
 	c.bucketUnreachable.Clear(c.logger, "object-store listing recovered")
 
@@ -754,6 +760,17 @@ func (c *Component) publishLifecycle(ctx context.Context, req graph.LifecycleRun
 // the producer side of source-manifest's WatchFailed.
 const watchFailed = "WATCH_FAILED"
 
+// safeFailure describes a failed pass for the log and the status surface. The
+// raw error never reaches either: it can carry a session token or a signed URL
+// (#462 review).
+func (c *Component) safeFailure(err error) string {
+	cause := s3store.SafeCause(err)
+	if errors.Is(err, dochandler.ErrBodyStoreRequired) {
+		cause = "the local body store could not be written"
+	}
+	return fmt.Sprintf("bucket %q at %s: %s", c.config.Bucket, s3store.EndpointHost(c.config.Endpoint), cause)
+}
+
 // recordPoll records one poll's outcome: a failing poll is counted and shown
 // in last_error until a poll succeeds, and logged only on the transitions.
 func (c *Component) recordPoll(err error) {
@@ -764,11 +781,12 @@ func (c *Component) recordPoll(err error) {
 			"bucket", c.config.Bucket, "prefix", c.config.Prefix)
 		return
 	}
+	safe := c.safeFailure(err)
 	c.pollFailures.Add(1)
-	c.pollError.Store(&seedsup.Error{Code: watchFailed, Message: err.Error(), Timestamp: time.Now().UTC()})
+	c.pollError.Store(&seedsup.Error{Code: watchFailed, Message: safe, Timestamp: time.Now().UTC()})
 	c.bucketUnreachable.Enter(c.logger,
 		"object-store poll is failing — changes in the bucket are not reaching the graph; retrying each poll",
-		"bucket", c.config.Bucket, "prefix", c.config.Prefix, "error", err)
+		"bucket", c.config.Bucket, "prefix", c.config.Prefix, "error", safe)
 }
 
 // errorCount is the error count both the status report and Health carry.
