@@ -1,0 +1,24 @@
+# #931: the OSH history sets, with inventory set 3002, on main's build, by the local
+# image named below. Used by ../tier0-vs-tier1-beta19/run-legs.sh, as LEG_OVERLAY.
+services:
+  semsource:
+    image: semsource-931:076433d8  # docker build --build-arg VERSION=issue931-076433d8 -t semsource-931:076433d8 . at 076433d8
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:48080:8080"
+    volumes: !override
+      - ${TVT_CONFIGS:?set TVT_CONFIGS}:/etc/semsource:ro
+      - ${TVT_CORPUS:?set TVT_CORPUS}:/workspace:ro
+    restart: "no"
+    environment:
+      - NATS_URL=nats://nats:4222
+      - SEMSOURCE_API_TOKEN=
+  nats:
+    ports: !override
+      - "127.0.0.1:45222:4222"
+      - "127.0.0.1:49222:8222"
+    restart: "no"
+  semembed:
+    ports: !override
+      - "127.0.0.1:48081:8081"
+    restart: "no"

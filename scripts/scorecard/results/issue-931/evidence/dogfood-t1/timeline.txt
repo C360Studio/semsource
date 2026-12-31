@@ -1,0 +1,4 @@
+16:39:11 up
+16:50:11 gate
+16:50:58 semembed requests=8855 tokens=1555182
+16:50:58 band done rc=0
