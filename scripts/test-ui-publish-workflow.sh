@@ -41,8 +41,8 @@ require_text 'org.opencontainers.image.revision=${{ github.sha }}'
 # The core image carries the v-prefixed tag like the UI image does; semver
 # patterns other than {{version}} are dropped on prereleases (#402).
 require_text "type=ref,event=tag"
-# The latest tag must rank below type=sha (priority 100), or a main build
-# injects VERSION=latest and two main builds look alike (#858).
+# The latest tag must rank below type=sha (priority 100), or every main image
+# carries the version label "latest" and two main builds look alike (#858).
 require_text "type=raw,value=latest,enable={{is_default_branch}},priority=50"
 require_text "type=sha,prefix="
 if grep -F "pattern=v{{version}}" "$workflow" >/dev/null; then
@@ -118,6 +118,12 @@ ruby -e '
 	run = smoke.fetch("steps").find { |s| s["run"].to_s.include?("./scripts/core-profile-smoke.sh") }
 	abort "core-release-smoke must smoke the published image" unless
 		run && run.dig("env", "SEMSOURCE_SMOKE_IMAGE") == "${{ env.IMAGE }}"
+	# A shallow checkout has no tags, so the image and the build it is compared
+	# with would both report v0.0.0 instead of the version (#470).
+	%w[build-and-push core-release-smoke].each do |name|
+		checkout = jobs.fetch(name).fetch("steps").find { |s| s["uses"].to_s.start_with?("actions/checkout@") }
+		abort "#{name} must check out full history" unless checkout.dig("with", "fetch-depth") == 0
+	end
 	unwatched = jobs.keys - needs.("alert-red-main") - %w[alert-red-main test-media]
 	abort "alert-red-main does not watch #{unwatched.join(", ")}" unless unwatched.empty?
 ' "$workflow" || fail "publish gate"

@@ -1,6 +1,7 @@
-# .git stays IN the context so the builder can stamp `semsource version` with
-# `git describe` when no VERSION arg is passed (compose-packaging-hardening D5:
-# a compose-built image must identify itself, not report "dev").
+# .git stays IN the context so the Go toolchain can stamp `semsource version`
+# (compose-packaging-hardening D5: a compose-built image must identify itself,
+# not report "dev"). The Dockerfile hides the tracked files dropped below from
+# that stamp, or every image would read +dirty (#470).
 .github
 .claude
 docs

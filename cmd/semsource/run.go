@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,8 +123,11 @@ func runCmd(args []string) (runErr error) {
 		return err
 	}
 
+	info, _ := debug.ReadBuildInfo()
+	version, commit := buildIdentity(info)
 	logger.Info("semsource starting",
-		"version", resolveVersion(),
+		"version", version,
+		"commit", commit,
 		"namespace", semsourceCfg.Namespace,
 		"sources", len(semsourceCfg.Sources),
 		"branch_watchers", len(expandResult.Watchers),

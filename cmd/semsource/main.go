@@ -12,7 +12,7 @@
 //	semsource remove      Remove a source from config
 //	semsource sources     List configured sources
 //	semsource validate    Check config without starting
-//	semsource version     Print version
+//	semsource version     Print version and commit
 package main
 
 import (
@@ -26,25 +26,34 @@ import (
 	"github.com/c360studio/semsource/cli"
 )
 
-// version is the semsource release version. Release builds inject the exact tag
-// via -ldflags "-X main.version=<tag>" (see Dockerfile / CI). When unset — e.g.
-// a plain `go build` or `go install ...@<tag>` — resolveVersion falls back to
-// the module version from the build info, then to "dev".
-var version = ""
-
-// resolveVersion returns the release version, preferring an ldflags-injected
-// value, then the build-info module version (populated by `go install @<tag>`),
-// then "dev" for an untagged local build.
-func resolveVersion() string {
-	if version != "" {
-		return version
+// buildIdentity returns the version and commit the Go toolchain stamped into
+// the binary. Every build path relies on this one stamp (#470): the exact tag on
+// a tagged commit, a pseudo-version otherwise, "+dirty" on a modified tree. A
+// build without git metadata is version "dev". The commit is empty there and for
+// `go install ...@<tag>`, since the module proxy does not carry it.
+func buildIdentity(info *debug.BuildInfo) (version, commit string) {
+	version = "dev"
+	if info == nil {
+		return version, ""
 	}
-	if info, ok := debug.ReadBuildInfo(); ok {
-		if v := info.Main.Version; v != "" && v != "(devel)" {
-			return v
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		version = v
+	}
+	for _, s := range info.Settings {
+		if s.Key == "vcs.revision" {
+			commit = s.Value
 		}
 	}
-	return "dev"
+	return version, commit
+}
+
+// versionLine is what `semsource version` prints.
+func versionLine(info *debug.BuildInfo) string {
+	version, commit := buildIdentity(info)
+	if commit == "" {
+		return "semsource " + version
+	}
+	return fmt.Sprintf("semsource %s (%s)", version, commit)
 }
 
 func main() {
@@ -86,7 +95,8 @@ func dispatch() error {
 	case "validate":
 		return validateCmd(os.Args[2:])
 	case "version":
-		fmt.Printf("semsource %s\n", resolveVersion())
+		info, _ := debug.ReadBuildInfo()
+		fmt.Println(versionLine(info))
 		return nil
 	case "help", "-h", "--help":
 		usage()
@@ -109,7 +119,7 @@ Commands:
   remove      Remove a source from the config
   sources     List configured sources
   validate    Check config without starting
-  version     Print version
+  version     Print version and commit
 
 Examples:
   semsource init --quick              Auto-detect and configure with defaults
