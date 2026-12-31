@@ -1,5 +1,5 @@
 // Package cfgfilesource provides the cfgfile-source processor component for semsource.
-// It ingests configuration files (go.mod, package.json, Dockerfile, pom.xml, build.gradle)
+// It ingests configuration files (go.mod, package.json, Dockerfile, pom.xml, Gradle scripts)
 // from one or more filesystem paths and publishes entity payloads to the NATS graph
 // ingestion stream. Filesystem watching via fsnotify is enabled by default.
 package cfgfilesource
@@ -16,7 +16,7 @@ type Config struct {
 
 	// Paths is the list of root directories to scan for config files.
 	// At least one path is required.
-	Paths []string `json:"paths" schema:"type:array,description:Root directories to scan for config files (go.mod package.json Dockerfile pom.xml build.gradle),category:basic,required"`
+	Paths []string `json:"paths" schema:"type:array,description:Root directories to scan for config files (go.mod package.json Dockerfile pom.xml *.gradle),category:basic,required"`
 
 	// Org is the organization namespace used in entity ID construction.
 	Org string `json:"org" schema:"type:string,description:Organization namespace for entity IDs (e.g. acme),category:basic,required"`

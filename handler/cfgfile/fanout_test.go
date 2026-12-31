@@ -31,11 +31,12 @@ func statementSet(states []*handler.EntityState) []string {
 // spec: openspec/specs/entity-publish-integrity/spec.md#Requirement: Reconcile is enabled only for handlers proven to publish complete sets
 func TestFanOutCarriesTheManifestsCompleteStates(t *testing.T) {
 	manifests := map[string]string{
-		"go.mod":       "module example.com/svc\n\ngo 1.22\n\nrequire github.com/a/one v1.0.0\n",
-		"package.json": `{"name":"web","version":"1.0.0","dependencies":{"lodash":"^4"},"devDependencies":{"lodash":"^4"}}`,
-		"Dockerfile":   "FROM golang:1.22 AS build\nFROM alpine:3\nEXPOSE 8080\n",
-		"pom.xml":      `<project><groupId>g</groupId><artifactId>app</artifactId><version>1</version><modules><module>core</module></modules></project>`,
-		"build.gradle": "dependencies {\n  implementation 'org.x:lib:1.0'\n  testImplementation 'org.x:lib:1.0'\n}\n",
+		"go.mod":        "module example.com/svc\n\ngo 1.22\n\nrequire github.com/a/one v1.0.0\n",
+		"package.json":  `{"name":"web","version":"1.0.0","dependencies":{"lodash":"^4"},"devDependencies":{"lodash":"^4"}}`,
+		"Dockerfile":    "FROM golang:1.22 AS build\nFROM alpine:3\nEXPOSE 8080\n",
+		"pom.xml":       `<project><groupId>g</groupId><artifactId>app</artifactId><version>1</version><modules><module>core</module></modules></project>`,
+		"build.gradle":  "dependencies {\n  implementation 'org.x:lib:1.0'\n  testImplementation 'org.x:lib:1.0'\n}\n",
+		"common.gradle": "subprojects {\n  dependencies {\n    testImplementation 'org.x:lib:1.0'\n  }\n}\n",
 	}
 	authority := entityid.Authority{Org: "acme", Platform: "test-a1b2c3"}
 	for name, content := range manifests {
@@ -85,3 +86,25 @@ type stubCfg struct {
 func (s stubCfg) GetType() string    { return handler.SourceTypeConfig }
 func (s stubCfg) GetPath() string    { return s.root }
 func (s stubCfg) GetPaths() []string { return []string{s.root} }
+
+// A directory named .gradle is Gradle's cache, and its deletion must not read
+// as a deleted manifest; settings.gradle and Kotlin scripts are not read.
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestFanOutTakesOnlyGradleScripts(t *testing.T) {
+	root := t.TempDir()
+	in := make(chan handler.ChangeEvent, 8)
+	out := make(chan handler.ChangeEvent, 8)
+	for _, name := range []string{".gradle", "settings.gradle", "build.gradle.kts", "common.gradle", "build.gradle"} {
+		in <- handler.ChangeEvent{Path: filepath.Join(root, name), Operation: handler.OperationDelete}
+	}
+	close(in)
+	New(nil).fanOut(t.Context(), root, in, out)
+	close(out)
+	var got []string
+	for ev := range out {
+		got = append(got, filepath.Base(ev.Path))
+	}
+	if want := []string{"common.gradle", "build.gradle"}; !slices.Equal(got, want) {
+		t.Errorf("forwarded %q, want %q", got, want)
+	}
+}
