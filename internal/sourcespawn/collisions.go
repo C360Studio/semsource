@@ -17,6 +17,7 @@ import (
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler/cfgfile"
 	githandler "github.com/c360studio/semsource/handler/git"
+	urlhandler "github.com/c360studio/semsource/handler/url"
 )
 
 // PlannedComponent is one component a deployment would spawn. Pin carries the
@@ -48,6 +49,7 @@ var idSpace = map[string]string{
 	"video-source":       "video",
 	"git-source":         "git",
 	"cfgfile-source":     "cfgfile",
+	"url-source":         "url",
 }
 
 type systemRoot struct {
@@ -106,6 +108,8 @@ type collisionConfig struct {
 	RepoPath   string `json:"repo_path"`
 	RepoURL    string `json:"repo_url"`
 	BranchSlug string `json:"branch_slug"`
+	// url-source
+	URLs []string `json:"urls"`
 }
 
 // systemRoots returns the roots of c with the system each mints IDs under,
@@ -116,8 +120,8 @@ type collisionConfig struct {
 // bucket (handler/objectstore System), and image-, audio- and video-source
 // SystemSlug(root) per path, as they have no project (handler/image, audio and
 // video), and git-source handler/git SystemSlug(url, path, branch slug) for its
-// one repository, rooted at its path, else its URL. Other kinds are outside
-// the rule and yield none.
+// one repository, rooted at its path, else its URL. A url-source's roots are its
+// pages, each its own system. Other kinds are outside the rule and yield none.
 func systemRoots(c PlannedComponent) ([]systemRoot, error) {
 	space, ok := idSpace[c.Config.Name]
 	if !ok {
@@ -168,6 +172,15 @@ func systemRoots(c PlannedComponent) ([]systemRoot, error) {
 			if c.Pin {
 				r.sha = cfg.Project[strings.LastIndex(cfg.Project, "-")+1:]
 			}
+		}
+		return roots, nil
+	case "url-source":
+		// Two sources that list one page write the same entity, so sharing a
+		// page is no collision: the key holds the instance, and only the
+		// same-instance checks compare url sources (#500).
+		for _, raw := range cfg.URLs {
+			page := urlhandler.CanonicalURL(raw)
+			add(cfg.Org, c.Instance+" "+page, page)
 		}
 		return roots, nil
 	case "git-source":
@@ -481,7 +494,7 @@ func Planned(components semconfig.ComponentConfigs, pins map[string]bool) []Plan
 	return out
 }
 
-// CheckSourceCollisions builds the ast, doc, object-store, media and git components of sources and runs
+// CheckSourceCollisions builds the ast, doc, object-store, media, git, config and url components of sources and runs
 // CheckSystemCollisions over them, for a file's sources before boot. Two
 // entries that build one instance over the same roots are one source; two that
 // build one instance over different roots collide (the second would replace
@@ -507,7 +520,7 @@ func CheckSourceCollisions(ctx context.Context, sources []config.SourceEntry, op
 			entries = expanded.Sources
 		}
 		for _, entry := range entries {
-			if !slices.Contains([]string{"ast", "docs", "s3", "image", "audio", "video", "git", "config"}, entry.Type) {
+			if !slices.Contains([]string{"ast", "docs", "s3", "image", "audio", "video", "git", "config", "url"}, entry.Type) {
 				continue
 			}
 			specs, err := buildSpecs(ctx, entry, opts)
@@ -614,7 +627,7 @@ func instanceTakeovers(incoming, held []PlannedComponent) ([]string, error) {
 }
 
 // distinctRemedy is the way through two sources that build one instance.
-const distinctRemedy = "give each source a distinct project (or bucket, prefix or version)"
+const distinctRemedy = "give each source a distinct project (or bucket, prefix or version), or list the URLs together in one url source"
 
 // addRemedy adds, for a runtime add, the way through a re-add that narrows a
 // registered source's roots: the add cannot shrink an instance in place.

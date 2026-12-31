@@ -551,6 +551,54 @@ func TestCheckSourceCollisions(t *testing.T) {
 			want:    []string{"(root /a/core)", "(root /b/core)", `system "core"`},
 		},
 		{
+			name: "two url sources whose pages differ only in the query string",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/page?id=1"}},
+				{Type: "url", URLs: []string{"https://example.com/page?id=2"}},
+			},
+			refused: true,
+			want: []string{"instance url-source-example-com-page", "https://example.com/page?id=1",
+				"https://example.com/page?id=2", "list the URLs together in one url source"},
+		},
+		{
+			name: "two url sources whose paths fold to one name",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/api/v1"}},
+				{Type: "url", URLs: []string{"https://example.com/api-v1"}},
+			},
+			refused: true,
+			want:    []string{"https://example.com/api/v1", "https://example.com/api-v1"},
+		},
+		{
+			name: "two url sources with one first URL and different others",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/a", "https://example.com/b"}},
+				{Type: "url", URLs: []string{"https://example.com/a", "https://example.com/c"}},
+			},
+			refused: true,
+			want:    []string{"https://example.com/b", "https://example.com/c"},
+		},
+		{
+			name: "one url source listing pages that differ in the query string",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/page?id=1", "https://example.com/page?id=2"}},
+			},
+		},
+		{
+			name: "one page listed twice, by fragment, is one source",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/page#intro"}},
+				{Type: "url", URLs: []string{"https://example.com/page#usage"}},
+			},
+		},
+		{
+			name: "two url sources of one site that share a page",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/a", "https://example.com/shared"}},
+				{Type: "url", URLs: []string{"https://example.com/b", "https://example.com/shared"}},
+			},
+		},
+		{
 			name: "a git URL and a git path with the URL's basename are different systems",
 			sources: []config.SourceEntry{
 				{Type: "git", URL: "https://example.invalid/acme/core.git"},
@@ -667,6 +715,17 @@ func TestAddWithChecker_RefusesSharedSystem(t *testing.T) {
 			existing: []config.SourceEntry{{Type: "git", Path: "/a/core"}},
 			add:      config.SourceEntry{Type: "git", Path: "/b/core"},
 			refused:  "(root /a/core)",
+		},
+		{
+			name:     "a url page under a registered page's name",
+			existing: []config.SourceEntry{{Type: "url", URLs: []string{"https://example.com/page?id=1"}}},
+			add:      config.SourceEntry{Type: "url", URLs: []string{"https://example.com/page?id=2"}},
+			refused:  "would be built from root https://example.com/page?id=1 and from root https://example.com/page?id=2",
+		},
+		{
+			name:     "a url source re-added with one more page",
+			existing: []config.SourceEntry{{Type: "url", URLs: []string{"https://example.com/page?id=1"}}},
+			add:      config.SourceEntry{Type: "url", URLs: []string{"https://example.com/page?id=2", "https://example.com/page?id=1"}},
 		},
 		{
 			name:     "re-adding the same instance",
