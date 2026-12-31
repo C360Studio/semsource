@@ -23,7 +23,7 @@ SemSource CLI provides an interactive setup wizard and subcommand structure to h
 - `semsource remove` -- Remove a source (interactive or `--index N`)
 - `semsource sources` -- List configured sources in a table
 - `semsource validate` -- Check config without starting
-- `semsource version` -- Print version
+- `semsource version` -- Print version and commit
 
 **Packages created:**
 - `cli/` -- Terminal I/O (`Term`), wizard registry (`SourceWizard` interface), all source wizards, add/validate/sources commands

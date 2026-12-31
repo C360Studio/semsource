@@ -41,8 +41,8 @@ require_text 'org.opencontainers.image.revision=${{ github.sha }}'
 # The core image carries the v-prefixed tag like the UI image does; semver
 # patterns other than {{version}} are dropped on prereleases (#402).
 require_text "type=ref,event=tag"
-# The latest tag must rank below type=sha (priority 100), or a main build
-# injects VERSION=latest and two main builds look alike (#858).
+# The latest tag must rank below type=sha (priority 100), or every main image
+# carries the version label "latest" and two main builds look alike (#858).
 require_text "type=raw,value=latest,enable={{is_default_branch}},priority=50"
 require_text "type=sha,prefix="
 if grep -F "pattern=v{{version}}" "$workflow" >/dev/null; then
@@ -118,6 +118,14 @@ ruby -e '
 	run = smoke.fetch("steps").find { |s| s["run"].to_s.include?("./scripts/core-profile-smoke.sh") }
 	abort "core-release-smoke must smoke the published image" unless
 		run && run.dig("env", "SEMSOURCE_SMOKE_IMAGE") == "${{ env.IMAGE }}"
+	# The expected version comes from the checkout the image is built from, with
+	# its tags; a later checkout can see a tag pushed meanwhile (#470).
+	publish = jobs.fetch("build-and-push")
+	checkout = publish.fetch("steps").find { |s| s["uses"].to_s.start_with?("actions/checkout@") }
+	abort "build-and-push must check out full history" unless checkout.dig("with", "fetch-depth") == 0
+	abort "core-release-smoke must expect the version line build-and-push computed" unless
+		publish.dig("outputs", "version_line") == "${{ steps.identity.outputs.line }}" &&
+		run.dig("env", "SEMSOURCE_SMOKE_VERSION_LINE") == "${{ needs.build-and-push.outputs.version_line }}"
 	unwatched = jobs.keys - needs.("alert-red-main") - %w[alert-red-main test-media]
 	abort "alert-red-main does not watch #{unwatched.join(", ")}" unless unwatched.empty?
 ' "$workflow" || fail "publish gate"

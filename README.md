@@ -125,7 +125,7 @@ semsource add <type> [flags]          Add a source
 semsource remove [--index N]          Remove a source
 semsource sources                     List configured sources
 semsource validate                    Check config without starting
-semsource version                     Print version
+semsource version                     Print version and commit
 ```
 
 ### Managing Sources

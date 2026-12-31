@@ -520,8 +520,15 @@ func logPipe(t *testing.T, label string, r io.Reader) {
 
 // --- Tests ---
 
+// spec: compose-deployment / Shipped images are pinned and identifiable
 func TestE2E_Version(t *testing.T) {
 	binPath := buildBinary(t)
+	head := exec.Command("git", "rev-parse", "HEAD")
+	head.Dir = repoRoot(t)
+	commit, err := head.Output()
+	if err != nil {
+		t.Fatalf("git rev-parse HEAD: %v", err)
+	}
 
 	out, err := exec.Command(binPath, "version").Output()
 	if err != nil {
@@ -529,8 +536,8 @@ func TestE2E_Version(t *testing.T) {
 	}
 
 	output := strings.TrimSpace(string(out))
-	if !strings.HasPrefix(output, "semsource ") {
-		t.Errorf("version output = %q, want prefix 'semsource '", output)
+	if !strings.HasPrefix(output, "semsource v") || !strings.HasSuffix(output, " ("+strings.TrimSpace(string(commit))+")") {
+		t.Errorf("version output = %q, want 'semsource v<version> (%s)'", output, strings.TrimSpace(string(commit)))
 	}
 	t.Logf("version: %s", output)
 }
