@@ -21,6 +21,7 @@ const (
 type Term struct {
 	scanner *bufio.Scanner
 	out     io.Writer
+	ended   bool // input is exhausted; every further answer is empty
 }
 
 // NewTerm creates a Term reading from r and writing to w.
@@ -37,6 +38,7 @@ func (t *Term) readLine() (string, bool) {
 	if t.scanner.Scan() {
 		return strings.TrimSpace(t.scanner.Text()), true
 	}
+	t.ended = true
 	return "", false
 }
 
