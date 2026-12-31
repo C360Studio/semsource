@@ -28,9 +28,10 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-// Image is the NATS server integration tests run against. It is the image the
-// SETUP 03A lane pins (2.14.4, the frozen pin's server line); SemEngine pins
-// nats:2.15.3-alpine, so this moves with the port.
+// Image is the NATS server integration tests run against: the image the
+// SemEngine pin tests its own substrate on. TestOneNATSLine fails when it
+// falls behind that pin, or when Compose, CI, another harness or the command
+// SemSource prints names a different one.
 const Image = "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
 
 const (

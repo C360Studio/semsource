@@ -398,7 +398,7 @@ jobs:
         env:
           SETUP03A_NATS_IMAGE: nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
         run: |
-          # The frozen harness expects docker run output to contain only its ID.
+          # Pull first: the harness gives docker run 45 seconds, pull included.
           docker pull "$SETUP03A_NATS_IMAGE"
           qualification_dir="$RUNNER_TEMP/source-lifecycle-qualification"
           mkdir -p "$qualification_dir"
