@@ -6,22 +6,22 @@
 
 ## 1. Tests first (`processor/mcp-gateway`)
 
-- [ ] 1.1 Short form table with hand-written IDs: code, passage, `.github/a.md`, a hashed path, a path with a space, another
+- [x] 1.1 Short form table with hand-written IDs: code, passage, `.github/a.md`, a hashed path, a path with a space, another
   authority, config and document entities. Fuzz: a shortened ID always expands to the ID it came from.
-- [ ] 1.2 Recognition table: `java.util.List`, `java.class.path`, `semengine#932`, `#12`, `issue #932`, `README.md#3`.
-- [ ] 1.3 Following: one match, two, none, a failed lookup, with and without `repository`; full IDs unchanged. Two matches
+- [x] 1.2 Recognition table: `java.util.List`, `java.class.path`, `semengine#932`, `#12`, `issue #932`, `README.md#3`.
+- [x] 1.3 Following: one match, two, none, a failed lookup, with and without `repository`; full IDs unchanged. Two matches
   and a failed lookup send no second request.
-- [ ] 1.4 Replies: no `class`; no `fragment`; the shared note once; differing notes both; two seeds with one short form.
-- [ ] 1.5 `code_impact` asks for `impact` alone, and its node's ID gets the body from `code_context`.
+- [x] 1.4 Replies: no `class`; no `fragment`; the shared note once; differing notes both; two seeds with one short form.
+- [x] 1.5 `code_impact` asks for `impact` alone, and its node's ID gets the body from `code_context`.
 
 ## 2. Implementation (`processor/mcp-gateway`)
 
-- [ ] 2.1 `class`, `fragment`, notes and the `code_impact` request (cuts 1 to 4).
-- [ ] 2.2 Short IDs out, and the lookup in (cut 5).
-- [ ] 2.3 Tool descriptions; `TestToolsListSchemaBudget` passes at 11,264 B without raising it.
-- [ ] 2.4 Integration test on a real graph: two repositories sharing a passage ID and a code ID, and one entity whose
+- [x] 2.1 `class`, `fragment`, notes and the `code_impact` request (cuts 1 to 4).
+- [x] 2.2 Short IDs out, and the lookup in (cut 5).
+- [x] 2.3 Tool descriptions; `TestToolsListSchemaBudget` passes at 11,264 B without raising it.
+- [x] 2.4 Integration test on a real graph: two repositories sharing a passage ID and a code ID, and one entity whose
   source is not configured. HTTP replies keep `class` and `fragment`.
-- [ ] 2.5 `docs/integration/mcp-quickstart.md`, `rank-diff.sh`'s header, and `ROADMAP.md`'s breaking note.
+- [x] 2.5 `docs/integration/mcp-quickstart.md`, `rank-diff.sh`'s header, and `ROADMAP.md`'s breaking note.
 
 ## 3. Live run (approved with this proposal; one stack at a time on the mini)
 

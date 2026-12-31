@@ -166,6 +166,22 @@ with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
 tracked in #683 until it is reached; of the band's three misses, #638 is in
 the v1 gate milestone, #639 is parked as an idea, and R03 has no issue of its own.
 
+## Since v1.0.0-beta.20 (not released)
+
+**Breaking for a program that reads MCP replies by field (#935).** Agents need to
+do nothing, no reseed is needed, and HTTP and NATS replies are unchanged. In
+`code_context`, `code_impact`, `code_search` and `doc_context` replies:
+
+- `class` is gone, and so is `fragment` from `doc_context` nodes; `name` holds
+  the same heading.
+- `code_impact` returns no `body` or `body_reason`. `code_context` returns the body.
+- `handle` and the keys of `dependents` are short: `golang.function.main-go-Start`
+  for code and `docs/guide.md#12` for a passage. Pass one back as `query`. When
+  several repositories have it, the call is an error naming them, and `repository`
+  picks one. Full IDs keep working, and `graph_search` still returns them.
+- A `dependents` block whose `note` repeats an earlier one says "Same as" and that
+  block's key.
+
 ## v1.0.0-beta.20: Java, Rust and Remote Branches
 
 The eleventh SemEngine release, and the first on a SemEngine beta. It carries
