@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -551,6 +552,86 @@ func TestCheckSourceCollisions(t *testing.T) {
 			want:    []string{"(root /a/core)", "(root /b/core)", `system "core"`},
 		},
 		{
+			name: "two url sources whose pages differ only in the query string",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/page?id=1"}},
+				{Type: "url", URLs: []string{"https://example.com/page?id=2"}},
+			},
+			refused: true,
+			want: []string{"instance url-source-example-com-page", "https://example.com/page?id=1",
+				"https://example.com/page?id=2", "list the URLs together in one url source"},
+		},
+		{
+			name: "two url sources whose paths fold to one name",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/api/v1"}},
+				{Type: "url", URLs: []string{"https://example.com/api-v1"}},
+			},
+			refused: true,
+			want:    []string{"https://example.com/api/v1", "https://example.com/api-v1"},
+		},
+		{
+			name: "two url sources with one first URL and different others",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/a", "https://example.com/b"}},
+				{Type: "url", URLs: []string{"https://example.com/a", "https://example.com/c"}},
+			},
+			refused: true,
+			want:    []string{"https://example.com/b", "https://example.com/c"},
+		},
+		{
+			name: "two url sources whose query values differ only in a trailing slash",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://docs.example.org/list?prefix=docs"}},
+				{Type: "url", URLs: []string{"https://docs.example.org/list?prefix=docs/"}},
+			},
+			refused: true,
+			want:    []string{"from root https://docs.example.org/list?prefix=docs and from root https://docs.example.org/list?prefix=docs/;"},
+		},
+		{
+			name: "two object-store sources whose prefixes differ only in a trailing slash",
+			sources: []config.SourceEntry{
+				{Type: "s3", Bucket: "artifacts", Prefix: "docs"},
+				{Type: "s3", Bucket: "artifacts", Prefix: "docs/"},
+			},
+			refused: true,
+			want:    []string{"(root artifacts/docs)", "(root artifacts/docs/)"},
+		},
+		{
+			name: "one object-store prefix with and without its leading slash is one source",
+			sources: []config.SourceEntry{
+				{Type: "s3", Bucket: "artifacts", Prefix: "docs/"},
+				{Type: "s3", Bucket: "artifacts", Prefix: "/docs/"},
+			},
+		},
+		{
+			name: "one docs path with and without a trailing slash is one source",
+			sources: []config.SourceEntry{
+				{Type: "docs", Paths: []string{"/r/a"}},
+				{Type: "docs", Paths: []string{"/r/a/"}},
+			},
+		},
+		{
+			name: "one url source listing pages that differ in the query string",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/page?id=1", "https://example.com/page?id=2"}},
+			},
+		},
+		{
+			name: "one page listed twice, by fragment, is one source",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/page#intro"}},
+				{Type: "url", URLs: []string{"https://example.com/page#usage"}},
+			},
+		},
+		{
+			name: "two url sources of one site that share a page",
+			sources: []config.SourceEntry{
+				{Type: "url", URLs: []string{"https://example.com/a", "https://example.com/shared"}},
+				{Type: "url", URLs: []string{"https://example.com/b", "https://example.com/shared"}},
+			},
+		},
+		{
 			name: "a git URL and a git path with the URL's basename are different systems",
 			sources: []config.SourceEntry{
 				{Type: "git", URL: "https://example.invalid/acme/core.git"},
@@ -669,6 +750,29 @@ func TestAddWithChecker_RefusesSharedSystem(t *testing.T) {
 			refused:  "(root /a/core)",
 		},
 		{
+			name:     "a url page under a registered page's name",
+			existing: []config.SourceEntry{{Type: "url", URLs: []string{"https://example.com/page?id=1"}}},
+			add:      config.SourceEntry{Type: "url", URLs: []string{"https://example.com/page?id=2"}},
+			refused:  "would be built from root https://example.com/page?id=1 and from root https://example.com/page?id=2",
+		},
+		{
+			name:     "a url page whose query value differs only in a trailing slash",
+			existing: []config.SourceEntry{{Type: "url", URLs: []string{"https://docs.example.org/list?prefix=docs"}}},
+			add:      config.SourceEntry{Type: "url", URLs: []string{"https://docs.example.org/list?prefix=docs/"}},
+			refused:  "from root https://docs.example.org/list?prefix=docs and from root https://docs.example.org/list?prefix=docs/;",
+		},
+		{
+			name:     "an object-store prefix that differs only in a trailing slash",
+			existing: []config.SourceEntry{{Type: "s3", Bucket: "artifacts", Prefix: "docs"}},
+			add:      config.SourceEntry{Type: "s3", Bucket: "artifacts", Prefix: "docs/"},
+			refused:  "(root artifacts/docs/) and objectstore-source-artifacts-docs (root artifacts/docs)",
+		},
+		{
+			name:     "a url source re-added with one more page",
+			existing: []config.SourceEntry{{Type: "url", URLs: []string{"https://example.com/page?id=1"}}},
+			add:      config.SourceEntry{Type: "url", URLs: []string{"https://example.com/page?id=2", "https://example.com/page?id=1"}},
+		},
+		{
 			name:     "re-adding the same instance",
 			existing: []config.SourceEntry{{Type: "ast", Path: "/r/a", Project: "svc", Watch: true}},
 			add:      config.SourceEntry{Type: "ast", Path: "/r/a", Project: "svc"},
@@ -686,7 +790,8 @@ func TestAddWithChecker_RefusesSharedSystem(t *testing.T) {
 			for _, src := range tc.existing {
 				register(t, store, src)
 			}
-			before := len(store.puts)
+			// The stored configs, not their count: an overwrite keeps the count.
+			before := maps.Clone(store.puts)
 			_, err := AddWithChecker(context.Background(), tc.add, store, nil, collisionOpts)
 			if tc.refused == "" {
 				if err != nil {
@@ -701,8 +806,8 @@ func TestAddWithChecker_RefusesSharedSystem(t *testing.T) {
 			if !strings.Contains(err.Error(), tc.refused) {
 				t.Errorf("refusal %q does not name the registered instance %q", err, tc.refused)
 			}
-			if len(store.puts) != before {
-				t.Errorf("a refused add wrote %d components", len(store.puts)-before)
+			if !reflect.DeepEqual(store.puts, before) {
+				t.Errorf("a refused add changed the stored components from %v to %v", before, store.puts)
 			}
 		})
 	}
@@ -993,11 +1098,11 @@ func TestPinGroupRequiresThePinsDeclaredProjectAndVersion(t *testing.T) {
 			if err := store.cfg.Update(cfg); err != nil {
 				t.Fatal(err)
 			}
-			before := len(store.puts)
+			before := maps.Clone(store.puts)
 			_, err := AddWithChecker(context.Background(), tc.add, store, nil, collisionOpts)
 			check("runtime add", err)
-			if tc.refused && len(store.puts) != before {
-				t.Errorf("a refused add wrote %d components", len(store.puts)-before)
+			if tc.refused && !reflect.DeepEqual(store.puts, before) {
+				t.Errorf("a refused add changed the stored components from %v to %v", before, store.puts)
 			}
 		})
 	}
