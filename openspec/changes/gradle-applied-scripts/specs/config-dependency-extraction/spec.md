@@ -5,7 +5,7 @@
 The config-file source SHALL read each external dependency that a `*.gradle` file other than `settings.gradle` declares
 inside a `dependencies` block, under any configuration name, which it keeps, in string, parenthesised,
 `platform`/`enforcedPlatform` and map notation. A version that is absent or not a literal SHALL yield no version. Lines
-outside every such block, or inside its `constraints`, MUST NOT yield a dependency. A file not named `build.gradle` MUST
+outside every such block, or inside its `constraints`, MUST NOT yield a dependency. A Gradle script not named `build.gradle` MUST
 NOT yield a project.
 
 #### Scenario: A project-defined configuration is kept
