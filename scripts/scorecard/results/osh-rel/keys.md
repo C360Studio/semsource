@@ -1,6 +1,6 @@
 # OSH relationship and inventory questions: answer keys (#680)
 
-Six relationship questions ([`relationship-osh.json`](../../relationship-osh.json)) and one inventory question ([`inventory-osh.json`](../../inventory-osh.json)), both version 3001.
+Six relationship questions ([`relationship-osh.json`](../../relationship-osh.json)) and one inventory question ([`inventory-osh.json`](../../inventory-osh.json)), version 3001 and, since #931 added a step, 3002. The keys did not change.
 **Pin:** osh-core `235c0eabf24b6d6137b499b4402943d2794b70e6`, a full clone built by [`corpus-osh-rel.sh`](../../corpus-osh-rel.sh).
 
 Every entry was read by hand in the pinned checkout, with `grep`, `git log` and `git show`, and committed before SemSource or the Java language server had answered any of these questions. Each relationship answer needs two kinds of thing. A relationship question counts as **correct** only when every entry is found; the inventory counts entries.

@@ -1,6 +1,6 @@
 {
   "label": "inventory-osh-v1",
-  "version": 3001,
+  "version": 3002,
   "note": "The inventory question over OSH (#680). Corpus: corpus-osh-rel.sh. The grep_gopls way is grep, git log and a Java language server here: \"$JDTLS\" <op> <place> replays an answer jdtls-query.py recorded, since the server never runs beside a stack.",
   "questions": [
     {
@@ -64,6 +64,12 @@
           "tool": "code_impact",
           "args": {
             "query": "getReplaySpeed"
+          }
+        },
+        {
+          "tool": "code_context",
+          "args": {
+            "query": "getResults"
           }
         },
         {

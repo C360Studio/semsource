@@ -790,8 +790,10 @@ on) that add up to the bytes charged, and says what a change to the replies woul
 
 `corpus-osh-rel.sh <target-dir>` clones osh-core **with its history** at the pin `corpus-osh.sh` archives, so a question
 can ask about a commit (#680). Two sets run over it, both with `inventory.sh`: `relationship-osh.json` (six questions,
-each needing two kinds of thing) and `inventory-osh.json` (one). Both are version 3001. **Versions from 3000 on are this
-corpus**, and compare with nothing else. Keys are in [`results/osh-rel/keys.md`](results/osh-rel/keys.md).
+each needing two kinds of thing), version 3001, and `inventory-osh.json` (one), version 3002. **Versions from 3000 on are
+this corpus**, and compare with nothing else. Keys are in [`results/osh-rel/keys.md`](results/osh-rel/keys.md).
+Inventory version 3002 (#931) adds one SemSource step to OI01, `code_context getResults`: the method that
+`code_impact getReplaySpeed`, the step before it, returns as the only caller. Its totals do not compare with 3001's.
 
 - **A relationship question is correct only when every entry of its key is found.** `inventory.sh` prints entries; count
   the questions with nothing missed. Unlike the sem\* band, a question here takes two or three calls.
