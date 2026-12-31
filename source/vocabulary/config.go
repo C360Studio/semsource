@@ -27,7 +27,7 @@ const (
 )
 
 // Dependency predicates shared across Go (go.mod), npm (package.json),
-// Maven (pom.xml), and Gradle (build.gradle) ecosystems.
+// Maven (pom.xml), and Gradle (*.gradle) ecosystems.
 const (
 	// ConfigDepName is the dependency module or package name.
 	// For Go: module path. For npm: package name. For Maven/Gradle: "groupId:artifactId".
@@ -49,7 +49,7 @@ const (
 	// Values: compile, test, provided, runtime, system, import
 	ConfigDepScope = "source.config.dependency-scope"
 
-	// ConfigDepConfiguration is the Gradle dependency configuration (build.gradle only).
+	// ConfigDepConfiguration is the Gradle dependency configuration (Gradle scripts only).
 	// Example: "implementation", "testImplementation", "api"
 	ConfigDepConfiguration = "source.config.dependency-configuration"
 

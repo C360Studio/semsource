@@ -359,16 +359,16 @@ func ParsePOM(content []byte) (*POMResult, error) {
 }
 
 // ---------------------------------------------------------------------------
-// Gradle build file parser (MVP regex-based)
+// Gradle script parser (MVP regex-based)
 // ---------------------------------------------------------------------------
 
-// GradleResult holds parsed data from a build.gradle file.
+// GradleResult holds parsed data from a Gradle script.
 type GradleResult struct {
 	// Deps is the list of parsed dependency declarations.
 	Deps []GradleDep
 }
 
-// GradleDep is a single dependency declaration from a build.gradle file.
+// GradleDep is a single dependency declaration from a Gradle script.
 type GradleDep struct {
 	// Configuration is the Gradle configuration name
 	// (e.g. "implementation", "testImplementation", "api").
@@ -410,10 +410,11 @@ var gradleMapPairRE = regexp.MustCompile(`(\w+)\s*:\s*(?:(['"])([^'"]*)['"](\s*\
 // gradleCoordRE is the group and name charset string notation accepts.
 var gradleCoordRE = regexp.MustCompile(`^[\w.\-${}]+$`)
 
-// ParseGradle parses the content of a Gradle build file. A declaration is
+// ParseGradle parses the content of a Gradle script. A declaration is
 // read only when it starts its own line inside a dependencies block and
-// outside that block's constraints block (#807). It never returns an error;
-// an empty file yields an empty GradleResult.
+// outside that block's constraints block (#807). An empty file yields an empty
+// GradleResult; a file whose lines cannot all be read (one over bufio's 64 KiB
+// limit) is an error, never a shorter list (#845).
 func ParseGradle(content []byte) (*GradleResult, error) {
 	result := &GradleResult{}
 	var sc gradleBlockScanner
@@ -426,6 +427,9 @@ func ParseGradle(content []byte) (*GradleResult, error) {
 			}
 		}
 		sc.scan(line)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("gradle: %w", err)
 	}
 	return result, nil
 }

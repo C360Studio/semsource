@@ -160,12 +160,21 @@ func TestConfigHandler_Watch_ChannelClosedOnContextCancel(t *testing.T) {
 }
 
 // spec: entity-identity-safety / Config-file entities are keyed by their declaring file
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
 func TestConfigHandler_Watch_MintsTheSeedIDs(t *testing.T) {
 	// A watch republish must mint the seed walk's IDs, or one manifest
 	// forks into two entities (#348). A relative root is the configured
 	// shape in semsource.json.
-	parent := t.TempDir()
-	t.Chdir(parent)
+	for file, content := range map[string]string{
+		"go.mod":        "module example.com/w\n\ngo 1.23\n\nrequire golang.org/x/text v0.14.0\n",
+		"common.gradle": "subprojects {\n  dependencies {\n    testImplementation 'junit:junit:4.13'\n  }\n}\n",
+	} {
+		t.Run(file, func(t *testing.T) { watchMintsTheSeedIDs(t, file, content) })
+	}
+}
+
+func watchMintsTheSeedIDs(t *testing.T, file, content string) {
+	t.Chdir(t.TempDir())
 	if err := os.Mkdir("repo", 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -181,9 +190,8 @@ func TestConfigHandler_Watch_MintsTheSeedIDs(t *testing.T) {
 	}
 	// FSWatcher.Start registers every directory before Watch returns.
 
-	gomod := "module example.com/w\n\ngo 1.23\n\nrequire golang.org/x/text v0.14.0\n"
-	if err := os.WriteFile(filepath.Join("repo", "go.mod"), []byte(gomod), 0o644); err != nil {
-		t.Fatalf("write go.mod: %v", err)
+	if err := os.WriteFile(filepath.Join("repo", file), []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", file, err)
 	}
 
 	var watched []string

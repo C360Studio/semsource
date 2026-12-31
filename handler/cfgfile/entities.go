@@ -613,7 +613,7 @@ func (e *gradleProjectEntity) entityState() *handler.EntityState {
 
 // --------------------------------------------------------------------------
 
-// gradleDependencyEntity is a fully-typed build.gradle dependency entity.
+// gradleDependencyEntity is a fully-typed Gradle script dependency entity.
 type gradleDependencyEntity struct {
 	ID             string
 	Name           string   // "group:name"
@@ -704,8 +704,10 @@ func (h *ConfigHandler) parseFileEntityStates(base, path string, content []byte,
 		states, ok = h.dockerEntityStates(content, path, system, rel, authority, now)
 	case "pom.xml":
 		states, ok = h.mavenEntityStates(content, path, system, rel, authority, now)
-	case "build.gradle":
-		states, ok = h.gradleEntityStates(content, path, system, rel, authority, now)
+	default:
+		if isGradleScript(base) {
+			states, ok = h.gradleEntityStates(content, path, system, rel, authority, now)
+		}
 	}
 	// A failed parse publishes nothing, not even its manifest entity, so it
 	// is no evidence that anything stopped being declared (#421 D1).
@@ -819,8 +821,25 @@ func (h *ConfigHandler) mavenEntityStates(content []byte, path, system, rel stri
 func (h *ConfigHandler) gradleEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) ([]*handler.EntityState, bool) {
 	result, err := ParseGradle(content)
 	if err != nil {
-		h.logger.Warn("cfgfile: parse build.gradle failed", "path", path, "error", err)
+		h.logger.Warn("cfgfile: parse Gradle script failed", "path", path, "error", err)
 		return nil, false
+	}
+
+	deps := make([]*gradleDependencyEntity, 0, len(result.Deps))
+	for _, dep := range result.Deps {
+		deps = append(deps, newGradleDependencyEntity(authority, dep.Group, dep.Name, dep.Version, dep.Configuration, path, system, rel, now))
+	}
+	var depIDs []string
+	var depStates []*handler.EntityState
+	for _, d := range foldByID(deps) {
+		depIDs = append(depIDs, d.ID)
+		depStates = append(depStates, d.entityState())
+	}
+	// Only build.gradle stands for a project. Another script is a file any
+	// number of projects may apply: its manifest entity declares its
+	// dependencies, and no project claims them (#845).
+	if filepath.Base(path) != gradleBuildFile {
+		return depStates, true
 	}
 
 	// A root-level build.gradle is named for its source (the project
@@ -830,16 +849,7 @@ func (h *ConfigHandler) gradleEntityStates(content []byte, path, system, rel str
 		dirName = system
 	}
 	proj := newGradleProjectEntity(authority, dirName, path, system, rel, now)
-
-	deps := make([]*gradleDependencyEntity, 0, len(result.Deps))
-	for _, dep := range result.Deps {
-		deps = append(deps, newGradleDependencyEntity(authority, dep.Group, dep.Name, dep.Version, dep.Configuration, path, system, rel, now))
-	}
-	var depStates []*handler.EntityState
-	for _, d := range foldByID(deps) {
-		proj.DepIDs = append(proj.DepIDs, d.ID)
-		depStates = append(depStates, d.entityState())
-	}
+	proj.DepIDs = depIDs
 
 	return append([]*handler.EntityState{rootState(proj.entityState())}, depStates...), true
 }

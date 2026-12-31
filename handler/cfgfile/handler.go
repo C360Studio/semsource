@@ -1,5 +1,5 @@
-// Package cfgfile provides a SourceHandler for configuration files:
-// go.mod, package.json, and Dockerfile. It uses the shared FSWatcher
+// Package cfgfile provides a SourceHandler for configuration files: go.mod,
+// package.json, Dockerfile, pom.xml and Gradle scripts. It uses the shared FSWatcher
 // for real-time monitoring.
 package cfgfile
 
@@ -22,13 +22,30 @@ import (
 	"github.com/c360studio/semsource/internal/inroot"
 )
 
-// configFileNames is the set of file names that this handler processes.
+// configFileNames is the set of exact file names that this handler processes.
+// Gradle scripts are taken by extension: see isGradleScript.
 var configFileNames = map[string]bool{
 	"go.mod":       true,
 	"package.json": true,
 	"Dockerfile":   true,
 	"pom.xml":      true,
-	"build.gradle": true,
+}
+
+const gradleBuildFile = "build.gradle"
+
+// isConfigFile reports whether this handler processes files of this base name.
+func isConfigFile(base string) bool {
+	return configFileNames[base] || isGradleScript(base)
+}
+
+// isGradleScript reports whether base names a Groovy Gradle script, whatever a
+// build calls it: "apply from:" takes any name, and settings can name each
+// module's build file after the module (#845). settings.gradle holds the
+// project layout, not a project's dependencies, and a bare ".gradle" is
+// Gradle's cache directory.
+func isGradleScript(base string) bool {
+	stem, ok := strings.CutSuffix(base, ".gradle")
+	return ok && stem != "" && stem != "settings"
 }
 
 // Config controls optional ConfigHandler behaviour.
@@ -116,7 +133,7 @@ func (h *ConfigHandler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([
 				return nil
 			}
 			base := filepath.Base(path)
-			if !configFileNames[base] {
+			if !isConfigFile(base) {
 				return nil
 			}
 
@@ -178,7 +195,7 @@ func (h *ConfigHandler) IngestEntityStates(ctx context.Context, cfg handler.Sour
 				return nil
 			}
 			base := filepath.Base(path)
-			if !configFileNames[base] {
+			if !isConfigFile(base) {
 				return nil
 			}
 
@@ -218,7 +235,7 @@ func (h *ConfigHandler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-
 
 	watchCfg := h.cfg.Watch
 	watchCfg.Enabled = true
-	// fanOut narrows these to configFileNames. Dockerfile has no extension, so
+	// fanOut narrows these with isConfigFile. Dockerfile has no extension, so
 	// the watcher takes it by name.
 	watchCfg.FileExtensions = []string{".mod", ".json", ".xml", ".gradle"}
 	watchCfg.FileNames = []string{"Dockerfile"}
@@ -280,7 +297,7 @@ func (h *ConfigHandler) fanOut(ctx context.Context, root string, in <-chan handl
 				return
 			}
 			base := filepath.Base(ev.Path)
-			if !configFileNames[base] {
+			if !isConfigFile(base) {
 				continue
 			}
 			// A manifest that is now a link out of the root is gone as far as
@@ -324,6 +341,9 @@ func (h *ConfigHandler) fanOut(ctx context.Context, root string, in <-chan handl
 // converts the result to []handler.RawEntity.
 func (h *ConfigHandler) parseFile(base, path string, content []byte, root string) []handler.RawEntity {
 	system := h.system(root)
+	if isGradleScript(base) {
+		return h.gradleEntities(content, path, system, declaringPath(root, path))
+	}
 	switch base {
 	case "go.mod":
 		return h.goModEntities(content, path, system)
@@ -333,8 +353,6 @@ func (h *ConfigHandler) parseFile(base, path string, content []byte, root string
 		return h.dockerfileEntities(content, path, system)
 	case "pom.xml":
 		return h.pomEntities(content, path, system)
-	case "build.gradle":
-		return h.gradleEntities(content, path, system)
 	}
 	return nil
 }
@@ -562,14 +580,25 @@ func (h *ConfigHandler) pomEntities(content []byte, path, system string) []handl
 // gradleEntities converts a ParseGradle result to RawEntity values.
 // A project entity is derived from the directory name since build.gradle files
 // do not always declare a project name inline.
-func (h *ConfigHandler) gradleEntities(content []byte, path, system string) []handler.RawEntity {
+func (h *ConfigHandler) gradleEntities(content []byte, path, system, rel string) []handler.RawEntity {
 	result, err := ParseGradle(content)
 	if err != nil {
-		h.logger.Warn("cfgfile: parse build.gradle failed", "path", path, "error", err)
+		h.logger.Warn("cfgfile: parse Gradle script failed", "path", path, "error", err)
 		return nil
 	}
 
 	var entities []handler.RawEntity
+
+	// Only build.gradle stands for a project. Another script is a file any
+	// number of projects may apply, so it yields its dependencies alone, kept
+	// apart by the file's path (#845).
+	if filepath.Base(path) != gradleBuildFile {
+		for _, dep := range result.Deps {
+			entities = append(entities, gradleDependencyRaw(dep, system,
+				declared(contentHashShort(dep.Group+":"+dep.Name+"@"+dep.Version), rel)))
+		}
+		return entities
+	}
 
 	// Project entity — instance derived from the containing directory name.
 	dirName := filepath.Base(filepath.Dir(path))
@@ -593,25 +622,29 @@ func (h *ConfigHandler) gradleEntities(content []byte, path, system string) []ha
 	// Dependency entities — edges live on the project entity.
 	for _, dep := range result.Deps {
 		instance := contentHashShort(dep.Group + ":" + dep.Name + "@" + dep.Version)
-		entities = append(entities, handler.RawEntity{
-			SourceType: handler.SourceTypeConfig,
-			Domain:     handler.DomainConfig,
-			System:     system,
-			EntityType: "dependency",
-			Instance:   instance,
-			Properties: map[string]any{
-				"name":          dep.Group + ":" + dep.Name,
-				"version":       dep.Version,
-				"configuration": dep.Configuration,
-				"kind":          "gradle",
-			},
-		})
+		entities = append(entities, gradleDependencyRaw(dep, system, instance))
 		entities[0].Edges = append(entities[0].Edges, handler.RawEdge{
 			FromHint: projectInstance, ToHint: instance, EdgeType: "requires", ToType: "dependency",
 		})
 	}
 
 	return entities
+}
+
+func gradleDependencyRaw(dep GradleDep, system, instance string) handler.RawEntity {
+	return handler.RawEntity{
+		SourceType: handler.SourceTypeConfig,
+		Domain:     handler.DomainConfig,
+		System:     system,
+		EntityType: "dependency",
+		Instance:   instance,
+		Properties: map[string]any{
+			"name":          dep.Group + ":" + dep.Name,
+			"version":       dep.Version,
+			"configuration": dep.Configuration,
+			"kind":          "gradle",
+		},
+	}
 }
 
 // resolvePaths returns the list of filesystem paths to operate on for cfg.
