@@ -2,7 +2,7 @@
 
 ## Context
 
-At main 3750fb1f:
+At main 3750fb1f, and s3 at 2318894f:
 
 - `processor/source-manifest/status.go:192-220`: the aggregate degrades on phase `errored` or on seed loss, and its
   comment says why not on the error count. No source reports `errored`.
@@ -10,8 +10,8 @@ At main 3750fb1f:
 - `workbench_capabilities.go:169` makes `source_inventory` depend on source readiness.
 - `internal/seedsup/supervisor.go:46-69,123-152`: a seed that failed for good sets `last_error`. Git
   (`processor/git-source/component.go:270-278`) and watched docs (`processor/doc-source/roots.go:298-302`) set it at
-  each failed attempt and clear it on success. Git sets it for a failed poll (`component.go:548-566`); PR #951 does for
-  s3, through a handler callback per poll.
+  each failed attempt and clear it on success. Git sets it for a failed poll (`component.go:548-566`), and s3 does so
+  through a handler callback per poll (`processor/objectstore-source/component.go:774-811`).
 - `processor/url-source/component.go:259-269`: a failed fetch is counted and skipped, the seed succeeds, and the source
   reports `watching`. `handler/url/handler.go:138-141,170-174`: later failures are only logged. `last_error` stays
   empty (`component.go:511`), so the count is the only warning, and it never falls.

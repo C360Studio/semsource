@@ -11,8 +11,8 @@ because it does not parse leaves status at `ready`, on purpose: its error count 
 capabilities calls the sources degraded and hides the source list from the workbench, and health says unhealthy, until
 restart. The source list is also hidden while sources seed, although it is configuration. The spec asks for this today.
 
-The phase alone would hide real failures. A failing git poll, and with PR #951 a failing s3 poll, does not change it,
-and a failing url fetch sets only the count. The count has to go, so those failures need `last_error`.
+The phase alone would hide real failures. A failing git or s3 poll does not change it, and a failing url fetch
+sets only the count. The count has to go, so those failures need `last_error`.
 
 ## What Changes
 
