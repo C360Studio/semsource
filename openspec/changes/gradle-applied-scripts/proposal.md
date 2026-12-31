@@ -1,6 +1,7 @@
 # Dependencies in Gradle scripts under any file name are read
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:e0095f8a32ed
 
 Track: quick. It widens one existing Requirement of `config-dependency-extraction` to more file names. It adds no
 Requirement, exported surface, vocabulary, setting or gate-file change, and touches no boot or durability path. No

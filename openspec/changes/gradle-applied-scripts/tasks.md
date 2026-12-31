@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Proposal approved. Hold: OPEN-Q proposal awaits owner approval
+- [ ] 0.1 Proposal approved.
 
 ## 1. Tests first (`handler/cfgfile/gradle_script_test.go`); each fails on `main`
 
