@@ -302,6 +302,13 @@ unwatched one, and 8 of the 40 rows of one `doc_context` question were leftovers
   over the last loaded data, and overall readiness reads "Unknown". The page now
   keeps checking once everything is ready, every 30 seconds, so a later outage
   shows. Results are not refreshed by a check, and a label says so.
+- **The workbench says when an answer is incomplete** (#477). Agents already got
+  these limits; the page dropped them, so a partial answer could read as a plain
+  miss. Search and graph now list them beside the answer: matches that could not be
+  read, damaged entities skipped, text the word index lacks, terms the word search
+  left out, and when only one kind of search contributed. A note is not always a
+  fault: missing text is normal while indexing. After a truncated graph reply,
+  items kept from an earlier query carry only the latest note (#478).
 - **Every image in the Compose files is pinned by digest** (#471): Caddy, in the
   `ui` profile, is now `2.11.9`. The NATS command that `semsource init` prints
   starts 2.15.4 with the `max_pending` SemSource needs.
@@ -1785,7 +1792,7 @@ cannot be upgraded in place. Consumers should read the
   scripts are read (#845), a failing S3 poll is reported (#462), an S3
   source with watching off reaches `ready` (#957), one file that does not parse no
   longer marks the service degraded (#452), the workbench keeps its page while it
-  refreshes (#475), every build prints one version and commit (#470), and the
+  refreshes (#475) and lists an answer's limits (#477), every build prints one version and commit (#470), and the
   wizards check a repository where it is typed (#498).
 - `v1.0.0-beta.20` (**reset and re-ingest**; a config with two git sources of one
   remote repository on different branches no longer starts, #911): the eleventh
@@ -2125,7 +2132,8 @@ The list below is the shape up to the latest public tag, beta.21:
    `config.project` for a script. #462: `WATCH_FAILED` for `s3`; `error_count` holds
    the poll failures since the last good poll. #957: an unwatched `s3` source reports
    `idle`, not `ready`. #954: `objects_skipped` per source in status. #475: the
-   workbench polls every 30 s when ready, 10 s otherwise. #452: capabilities and
+   workbench polls every 30 s when ready, 10 s otherwise. #477: it reads `unhydrated`,
+   `damaged_entities`, `bodies_not_indexed`, `excluded`, `merge` and `body_reason`. #452: capabilities and
    `healthy` follow the aggregate phase; `last_error` only flags; `source_inventory`
    is always ready. #470: version and commit come from
    Go's own VCS stamp; the ldflags variable and the Docker `VERSION` argument are
