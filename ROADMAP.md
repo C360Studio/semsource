@@ -230,7 +230,9 @@ repeat text. The staleness pass after the first ingest marks them stale, which
 lowers their rank but still lets them take places in `doc_context`'s 40
 candidates. A source with `watch: false`, as in the shipped `configs/mvp.json`,
 runs no such pass, so there they are served as current. Nothing else in this
-release needs a reseed.
+release needs a reseed. Measured on SemSource's own documents at Tier 0: 66 of 486
+stored passages were leftovers, all marked stale in a watched source and none in an
+unwatched one, and 8 of the 40 rows of one `doc_context` question were leftovers.
 
 - **How to reset.** Follow items 1 to 3 of the
   [beta.13 adoption note](docs/integration/beta13-adoption-note.md), reading
@@ -324,6 +326,11 @@ release needs a reseed.
   both tiers, an outage of the embedding service, and SemEngine's own repository
   through Compose passed. So did an 11-entity beta.1 store started twice in place.
   [Record](docs/testing/semengine-beta2/README.md).
+
+- *A beta.20 store kept in place* (the mini, 2026-12-31, Tier 0, 1,037 entities, one
+  run). A build of `main` started on it twice, was ready in 16 seconds each time,
+  logged no error, and gave the same code answer with the same entity ID. The
+  second start left the leftover passages above as they were.
 
 **Known limits** (states checked 2026-12-31, all open)
 
