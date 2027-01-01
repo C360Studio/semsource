@@ -1,16 +1,18 @@
 # SemSource Roadmap
 
-SemSource is in **public beta**. The current public tag is `v1.0.0-beta.20`,
-the eleventh SemEngine release and the first on SemEngine `v0.1.0-beta.1`.
-**Reset the graph storage and re-ingest when you move to it.** A kept store
-keeps wrong Java and Python links. Use the
+SemSource is in **public beta**. The current public tag is `v1.0.0-beta.21`,
+the twelfth SemEngine release and the first on SemEngine `v0.1.0-beta.3`.
+**Reset the graph storage and re-ingest when you move to it.** A store kept from
+beta.20 starts, but keeps old document passages; one from an earlier beta also
+keeps wrong links. Use the
 [beta.13 reset](docs/integration/beta13-adoption-note.md), adapted as
 described in
-[v1.0.0-beta.20](#v100-beta20-java-rust-and-remote-branches). One reset covers
-every earlier beta too. **A config with two git sources of one remote repository
-on different branches no longer starts**; the same section says how to fix it.
+[v1.0.0-beta.21](#v100-beta21-shorter-replies-and-the-v1-gate). One reset covers
+every earlier beta too. **Programs that read MCP replies by field must change,
+and a config no longer starts when two `url` sources, or two `s3` sources, get the
+same name for different locations**; the same section has both.
 
-The previous tags, `v1.0.0-beta.19`, `v1.0.0-beta.18`, `v1.0.0-beta.17`, `v1.0.0-beta.16`, `v1.0.0-beta.15`, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
+The previous tags, `v1.0.0-beta.20`, `v1.0.0-beta.19`, `v1.0.0-beta.18`, `v1.0.0-beta.17`, `v1.0.0-beta.16`, `v1.0.0-beta.15`, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
 
 The promise is simple: SemSource deliberately scrapes the pile of source files
 and turns it into a live, governed semantic knowledge graph (SKG). Humans,
@@ -122,10 +124,11 @@ ADR-0001 is the one missed (#847).
 - [Milestone beta.20](https://github.com/C360Studio/semsource/milestone/29)
   regraded every row of the table on the released image (#922). The
   [v1 gate milestone](https://github.com/C360Studio/semsource/milestone/30)
-  holds the gaps it measured: two lost ADR passages (#847) and the
-  dependency-version question (#638), both merged since beta.20; the size of
-  replies (#923, and the cut it led to, #935); and OSH's inventory, one entry
-  short (#931).
+  worked on the gaps it measured: two lost ADR passages (#847), the
+  dependency-version question (#638), the size of replies (#923, and the cut it
+  led to, #935) and OSH's inventory, one entry short (#931). All of it ships in
+  [beta.21](#v100-beta21-shorter-replies-and-the-v1-gate). The build measured for #935 met
+  every mark in single runs; #959 regrades the released image.
 
 **Which open issues block v1 (owner, 2026-12-10).** An issue blocks when, in
 a normal setup, it makes an answer wrong, stale or silently missing, or breaks
@@ -137,25 +140,8 @@ ordered after milestone O and are not part of the gate.
 question finds at least 80% of its key entries on each corpus (9 of 11 on
 sem* when the mark was set with one question, 60 of 74 on today's eight) with zero wrong claims, and the relationship band scores at least 5 of 7
 with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
-tracked in #683 until it is reached; of the band's three misses, #638 is in
-the v1 gate milestone, #639 is parked as an idea, and R03 has no issue of its own.
-
-## Since v1.0.0-beta.20 (not released)
-
-**Replies are 22 to 40% smaller on the inventory and OSH relationship questions, and
-4 to 8% on the other sets, with no answer lost (#935).** **Breaking for a program that reads MCP replies by field.** Agents need to
-do nothing, no reseed is needed, and HTTP and NATS replies are unchanged. In
-`code_context`, `code_impact`, `code_search` and `doc_context` replies:
-
-- `class` is gone, and so is `fragment` from `doc_context` nodes; `name` holds
-  the same heading.
-- `code_impact` returns no `body` or `body_reason`. `code_context` returns the body.
-- `handle` and the keys of `dependents` are short: `golang.function.main-go-Start`
-  for code and `docs/guide.md#12` for a passage. Pass one back as `query`. When
-  several repositories have it, the call is an error naming them, and `repository`
-  picks one. Full IDs keep working, and `graph_search` still returns them.
-- A `dependents` block whose `note` repeats an earlier one says "Same as" and that
-  block's key.
+tracked in #683 until it is reached; of the band's three misses on beta.20,
+#638 is fixed in beta.21, #639 is parked as an idea, and R03 has no issue of its own.
 
 ## Current Beta Shape
 
@@ -230,6 +216,10 @@ today:
 - **`source_status` can lag a fetch by 30 seconds.** A git source reports its
   `head_commit` and `last_fetch_at` every 30 seconds, so the graph can already
   answer from a commit that status does not show yet.
+- **A restart on a kept store can answer searches about 30 seconds late**
+  ([#969](https://github.com/C360Studio/semsource/issues/969)). Every document
+  passage is stored again at each start, and the word index can wait on one being
+  written. `embedding.ready` in the status stays false until search is ready.
 - **The workbench needs an exact image pin**: the tag and digest of the same
   release as the core ([how](README.md#ui-profile--add-the-semsource-workbench)).
   `latest` is refused.
@@ -377,6 +367,19 @@ written for its tag: an issue it calls open was open on the date it gives, and m
 be closed since. What is open now is in [Known Limits](#known-limits) and on
 [GitHub](https://github.com/C360Studio/semsource/issues).
 
+- `v1.0.0-beta.21` (**reset and re-ingest**; breaking for programs that read MCP
+  replies by field, #935; two `url` or two `s3` sources that get one name for
+  different locations no longer start, #500): the twelfth SemEngine release, on
+  SemEngine `v0.1.0-beta.3`. MCP replies are shorter and mostly use short IDs (#935),
+  `graph_search` lists the dependencies a version question names (#638),
+  `doc_context` finds two lost decision records again (#847), applied Gradle
+  scripts are read (#845), a failing S3 poll is reported (#462), an S3 source with
+  watching off no longer keeps status from `ready` (#957), one file that does not
+  parse no longer marks the service degraded (#452), the workbench keeps its page
+  while it refreshes (#475), lists an answer's limits (#477), replaces the graph on
+  each query (#478) and runs all six agent read tools (#925), stamped builds print
+  one version and the full commit (#470), and the wizards check a repository where it
+  is typed (#498).
 - `v1.0.0-beta.20` (**reset and re-ingest**; a config with two git sources of one
   remote repository on different branches no longer starts, #911): the eleventh
   SemEngine release, on SemEngine `v0.1.0-beta.1`. Rust is a code language
@@ -540,6 +543,234 @@ be closed since. What is open now is in [Known Limits](#known-limits) and on
   adopted by SemSource through the existing code-context HTTP contract.
 - README/product docs now describe WebSocket as a useful raw stream, not as the
   main query contract.
+
+## v1.0.0-beta.21: Shorter Replies and the v1 Gate
+
+The twelfth SemEngine release. It closes the gaps the v1 gate measured on beta.20
+and fixes faults in sources, status, setup and the workbench. The tag and its image
+digests will be recorded on #959. The SemEngine pin moves from `v0.1.0-beta.1` to
+`v0.1.0-beta.3` (#938, #962). Go and the bundled NATS server stay at 1.27.5 and
+2.15.4.
+
+**To upgrade from beta.20 or earlier**
+
+1. **Put every source you want to keep in the config file the stack mounts,** then
+   run the new release's `semsource validate` on it. It refuses some `url` and `s3`
+   pairs that beta.20 started ([below](#sources-that-get-the-same-name)).
+2. **Change programs that read [MCP replies](#mcp-replies-by-field) by field, and
+   monitors that read [`error_count` or `healthy`](#error-counts-and-health).**
+   Agents need to do nothing.
+3. **Reset the graph storage and re-ingest.** Follow items 1 to 3 of the
+   [beta.13 adoption note](docs/integration/beta13-adoption-note.md), reading
+   beta.21 for every `beta.13` in its recipe. The recipe is for the bundled NATS: it
+   validates the config, then removes only the project's `nats-data` volume. With an
+   external NATS, give SemSource fresh, empty storage there instead.
+4. **Wait** for `/source-manifest/status` to report `phase: "ready"` and
+   `index.ready: true`. With search on, which is the default, wait for
+   `embedding.ready: true` too: at Tier 0 it is the word index, and until it is ready
+   `doc_context`, `code_search` and `graph_search` can answer with nothing. With
+   `graph.lexical_search: false`, as in `tier0-foundation.json`, it never turns true
+   and its `state` is `disabled`: do not wait for it.
+5. **Look up every saved entity handle again.** The fresh store has a new platform
+   identity, the second segment of every full ID.
+
+Coming from beta.19 or earlier, the same single reset is enough; also read
+[v1.0.0-beta.20](#v100-beta20-java-rust-and-remote-branches), which refuses two git
+sources of one repository on different branches.
+
+### Why a reset
+
+Document passages are divided at 2,000 bytes again (#847), so many documents have
+fewer of them than beta.20 stored. A kept beta.20 store starts in place, but each
+such document keeps its last old passages, which repeat text and take places in
+`doc_context`. A filesystem `docs` source with `watch: false`, as in the shipped
+`configs/mvp.json`, serves them as current. Other document sources mark them stale,
+which only lowers their rank. Measured at Tier 0: 66 of the 486 passages of each
+source were leftovers, and 8 of the 40 rows of one question
+([record](docs/testing/beta21-kept-store/README.md)). Nothing else in this release
+needs a reset.
+
+### MCP replies by field
+
+In replies of `code_context`, `code_impact`, `code_search` and `doc_context` (#935):
+
+- `class` is gone, and so is `fragment` from `doc_context` nodes; `name` holds the
+  same heading.
+- `code_impact` returns no `body` or `body_reason`. `code_context` returns the body.
+- `handle` and the keys of `dependents` are usually short, such as
+  `golang.function.main-go-Start` or `docs/guide.md#12`. **Accept full IDs too:** some
+  stay full, such as a passage of a file with a space in its name.
+- Keep a row's `repository` with its short handle. Pass a code handle to
+  `code_context` or `code_impact` and a passage handle to `doc_context`. When several
+  repositories have it, the call is an error naming them until you send
+  `repository`. `code_search` does not look handles up.
+- A `dependents` block whose `note` repeats an earlier one says "Same as" and that
+  block's key.
+
+`graph_search` still returns full IDs. HTTP and NATS replies did not change for #935.
+
+### Sources that get the same name
+
+Two `url` sources, or two `s3` sources, with the same component name and different
+locations are refused (#500). Before, the second silently replaced the first. The
+message names the component and both locations.
+
+- *URLs:* the name comes from an entry's first URL, without its query string and with
+  `/` and `-` alike. So `/page?id=1` and `/page?id=2` clash, as do `/api/v1` and
+  `/api-v1`. List the URLs together in one `url` source; each stays its own page.
+- *S3:* prefixes `docs` and `docs/` on one bucket clash. Keep `docs/` for that folder
+  only. Keep `docs` for every key that starts with it, `docs-old/b.md` included.
+- `validate`, `run` and adding a source at runtime (HTTP, MCP or NATS) check both
+  kinds. `semsource add` checks `url` only, so run `validate` after adding an `s3`
+  source.
+
+### Error counts and health
+
+Capabilities and health now follow the `phase` in `/source-manifest/status` (#452). One
+file that does not parse no longer marks the service degraded until restart, or hides
+the workbench's source list.
+
+- **`healthy` stays true while a seeded source's polls fail.** Watch that source's
+  `last_error` or health's `Sources` row instead.
+- **A `url` source's `error_count` now also goes down.** It includes the pages that
+  cannot be fetched now. Publish errors and lost entities still count until restart.
+- **`last_error` is set to `WATCH_FAILED` in three new cases,** and clears on recovery:
+  an `s3` poll fails (#462), none of a `url` source's pages can be fetched, or a code
+  folder cannot be reindexed. One dead page among working ones is only counted.
+
+**Answers an agent reads**
+
+- **Replies are 22 to 40% smaller on the inventory and OSH relationship questions,
+  and 4 to 8% on the other sets, with no answer lost** (#935). SemSource still
+  costs more than searching the files: 2.0 to 2.1 times the bytes on the sem\*
+  inventory, down from 2.8 to 2.9. The gate now publishes that cost instead of
+  claiming to be cheaper (#923).
+- **`graph_search` answers a question about dependency versions** (#638). When the
+  question is about versions or dependencies, up to 12 dependencies it names
+  follow the ranked matches, each with its repository, version and manifest.
+  `dependency_matches` says how many matched, or that the list could not be read.
+- **`doc_context` finds two decision records at Tier 0 that beta.20 lost** (#847).
+  The passage size goes back from 1,500 to 2,000 bytes. The cost is at Tier 1:
+  5 to 7% of Markdown passages are longer than the default embedding model reads,
+  up from 1 to 2%, and semantic search can miss their ends. Word search does not.
+
+**Sources**
+
+- **Dependencies in applied Gradle scripts are read** (#845): every `*.gradle`
+  file except `settings.gradle`. A script not named `build.gradle` gets its
+  dependencies and a manifest entity, but no project, and nothing says which
+  module applies it. On osh-core this adds six declarations. Version-catalog
+  aliases (#952) and Kotlin build files (#844) are still not read.
+- **An `s3` source whose polls fail says so** (#462): one warning in the log, the
+  failures in `error_count`, and the cause in `last_error` as `WATCH_FAILED`. The
+  next good poll clears both. The cause is fixed text, so no token or signed URL
+  reaches the log or status.
+- **An `s3` source with watching off no longer holds status back** (#957). The source
+  now reports `idle` after its first ingest, so the overall `phase` can reach
+  `ready`. Before, a consumer waiting for that waited forever.
+- **Status counts the objects an `s3` source skipped** (#954): `objects_skipped`,
+  new in the source's status entry, gives a count per reason for the last completed
+  poll, such as an unsupported format or an unreadable object. An object that
+  becomes readable leaves the count. Skips are not logged one by one.
+
+**Setup and operation**
+
+- **`semsource version` prints one version and the full commit** (#470):
+  `semsource v1.0.0-beta.21 (<commit>)`, the same from the published image, a Compose
+  build and a native build of a checkout. The published image used to leave out the
+  `v`, and a Compose build could add `-dirty` to an unchanged checkout. The startup
+  log gains a `commit` field. `go install ...@v1.0.0-beta.21` prints no commit, and an
+  image built from a tarball or a linked git worktree prints `dev`. Image tags do not
+  change.
+- **The setup wizards check the repository where you type it** (#498). `git` and
+  `repo` both take a URL or an existing directory and ask again otherwise.
+  `github.com/acme/widgets` is no longer written as a local path, and a path with
+  `~` is refused.
+- **The workbench keeps your page while it refreshes** (#475). A background check no
+  longer replaces the sources with "Loading…", and a backend restart or a file save
+  no longer clears your search results and graph. A failed check shows a banner
+  over the last loaded data, and overall readiness reads "Unknown". The page now
+  keeps checking once everything is ready, every 30 seconds, so a later outage
+  shows. Results are not refreshed by a check, and a label says so.
+- **The workbench says when an answer is incomplete** (#477). Agents already got
+  these limits; the page dropped them, so a partial answer could read as a plain
+  miss. Search and graph now list them beside the answer: matches that could not be
+  read, damaged entities skipped, text the word index lacks, entities left out for
+  containing excluded terms, and when only one kind of search contributed. A note is
+  not always a fault: missing text is normal while indexing.
+- **Each graph query replaces the graph in the workbench** (#478) and selects its own
+  entity. A reply that was cut short used to mix in the earlier query's entities and
+  keep the earlier one selected. It now adds the note "Some facts, relationships or
+  evidence may be missing." A miss, an error or a background check leaves the graph
+  as it is.
+- **The workbench's search panel runs all six agent read tools** (#925):
+  `code_search`, `code_context`, `doc_context`, `code_impact`, `graph_search` and
+  `code_changes`. The page calls the MCP endpoint agents use, `/mcp-gateway/mcp`,
+  with the same arguments, and shows every field of the reply, its exact text and its
+  limits in plain sentences. It used to run code search only. A tool can now be run
+  while an index is catching up; the panel names the index. This one view replaces
+  the list of search results with its detail pane. "Open in graph" beside a code,
+  document or configuration result shows that one entity in the graph view; commits,
+  media, folders and repositories have no such button. A dependency's graph shows its
+  own facts, not who uses it.
+- **Every external image in the shipped Compose files is pinned by digest** (#471).
+  Caddy, in the `ui` profile, is now `2.11.9`. The NATS command that `semsource init`
+  and the "cannot connect to NATS" error print starts 2.15.4 with the `max_pending`
+  SemSource needs.
+- **Switching a kept Tier 0 store to Tier 1 needs no reset** (#938, #962): in one run
+  on each SemEngine version, beta.2 and beta.3, all 25,761 stored entities got an
+  embedding, with a restart in the middle. Raise `config_revision` with the switch.
+- **From SemEngine `v0.1.0-beta.2`:** a key listing no longer leaves out an entity
+  that is overwritten while it runs; it can now fail with an error where it used to
+  return a short list. Reading a whole prefix is faster, and large Tier 1 seeds no
+  longer overflow the embedding watches
+  ([release notes](https://github.com/C360Studio/semengine/releases/tag/v0.1.0-beta.2)).
+- **From SemEngine `v0.1.0-beta.3`:** a crash (Go panic) while SemSource answers a
+  NATS request no longer stops the process. The log gets an error with the subject
+  and stack, and the caller gets an error reply. This was not provoked on SemSource.
+  Most of the release is about rule packs, which SemSource does not run
+  ([release notes](https://github.com/C360Studio/semengine/releases/tag/v0.1.0-beta.3)).
+  Neither SemEngine release needs a change to your config.
+
+**Checked before the tag**
+
+- *The gate's questions, on the build made for #935* (`739c279d` on SemEngine beta.2,
+  not a release; the mini, 2026-12-31 UTC, one run per leg). It scored 61 of 74 at
+  Tier 0 and 60 at Tier 1 on the sem\* inventory (mark 60), 5 of 7 on the
+  relationship band at both (mark 5) and 11 of 13 on the OSH inventory at both
+  (mark 11), with no wrong claim.
+  [Record](scripts/scorecard/results/SUMMARY-935-short-replies.md). OSH's last
+  entry came from one more step in the question set, chosen with the answer key
+  known, not from the product (#931).
+- *SemEngine beta.3* (#962, on the mini, 2026-12-31). The known-answer corpus at
+  both tiers, an outage of the embedding service, and SemEngine's own repository
+  through Compose passed, in single runs. So did a separate 11-entity beta.2 store
+  started twice in place. The build predates the changes of #452, #475, #477, #478,
+  #925, #954 and #957. SemEngine's own Tier 1 search test scored the same as on
+  beta.2. [Record](docs/testing/semengine-beta3/README.md).
+- *A beta.20 store kept in place* (the mini, 2027-01-01, Tier 0, 1,037 entities, three
+  runs). A build of `main` on SemEngine beta.3 started on it twice in each, with no
+  error logged and the same code answer and entity ID. It was ready in 6 to 10
+  seconds, and in 35 on one start (see the known limits).
+  [Record](docs/testing/beta21-kept-store/README.md).
+
+**Known limits** (states checked 2027-01-01; all open except #936, whose
+measurement is finished)
+
+- The released image has not been graded, and no gate question was asked on SemEngine
+  beta.3 before the tag; the gate table above is beta.20's. #959 regrades it.
+- On 12 questions that name no symbol, an agent with SemSource found as much as one
+  with a shell (95 and 94 of 101 entries) at 1.76 times the price and 2.14 times
+  the bytes, on a build of `main` at Tier 0 before the reply cut (#936).
+  [Record](scripts/scorecard/results/SUMMARY-936-no-name-questions.md).
+- On a start with a kept store, `embedding.ready` can come about 30 seconds late. SemSource
+  stores every document passage again at each start, and a read by the word index that
+  overlaps such a write waits 10 seconds and is repeated later. The status says not
+  ready until then. It is not new in SemEngine beta.3.
+  [Record](docs/testing/beta21-kept-store/README.md#a-slow-first-start).
+- A Gradle file saved half-finished, with a block, comment or quote left open, can
+  mark live dependencies removed until the next good save.
+- TypeScript calls do not link across repositories (#803).
 
 ## v1.0.0-beta.20: Java, Rust and Remote Branches
 
@@ -1946,9 +2177,36 @@ SemStreams-pin measurements.
 Moved verbatim from `CLAUDE.md` when the repository adopted ateam (#238); the
 narrative above is the public summary, this list keeps the per-tag mechanics.
 
-The list below is the shape up to the latest public tag, beta.20:
+The list below is the shape up to the latest public tag, beta.21:
 
-1. `v1.0.0-beta.20` is the eleventh SemEngine release — **clean reseed, not in
+1. `v1.0.0-beta.21` is the twelfth SemEngine release — **clean reseed, not in
+   place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
+   handles). SemEngine `v0.1.0-beta.3`, Go 1.27.5, nats-server 2.15.4, composition
+   generation still 11. A kept beta.20 store boots; passage ordinals past a
+   document's new count are marked stale, except under a `watch: false` `docs`
+   source (filesystem only; `s3` always sweeps). #847: passage target back from
+   1,500 to 2,000 bytes, hard max still 3,500. #935: MCP replies drop `class`,
+   `fragment` and `code_impact`'s `body` and `body_reason`; `handle` is
+   `{domain}.{type}.{instance}`, `{path}#{n}` or, when neither fits or two nodes of
+   an impact reply share it, the full ID. HTTP and NATS replies unchanged. #638:
+   `dependency_matches` and up to 12 unranked rows in `graph_search`. #500:
+   `CheckSourceCollisions` covers `url-source`; URLs and S3 prefixes compare
+   literally. #845: `*.gradle` but `settings.gradle`; no `config.project` for a
+   script. #462: `WATCH_FAILED` for `s3`; `error_count` holds the poll failures
+   since the last good poll. #957: an unwatched `s3` source reports `idle`, not
+   `ready`. #954: `objects_skipped` per source in status. #475: the workbench polls
+   every 30 s when ready, 10 s otherwise. #477: it reads `unhydrated`,
+   `damaged_entities`, `bodies_not_indexed`, `excluded`, `merge` and `body_reason`.
+   #478: one reply, one graph; `view_revision` is ignored. #925: the page
+   calls `/mcp-gateway/mcp`, advertised as `queries.agent_tools`; a
+   `code_search`, `code_context`, `code_impact` or `doc_context` call with
+   `_meta: {"semsource/full_ids": true}` also gets the full IDs in the result's
+   `_meta`, and the reply text is unchanged. #452: capabilities and
+   `healthy` follow the aggregate phase; `last_error` only flags; `source_inventory`
+   is always ready. #470: version and commit come from Go's own VCS stamp; the
+   ldflags variable and the Docker `VERSION` argument are gone. Open: #803, #838,
+   #844, #952, #639.
+2. `v1.0.0-beta.20` is the eleventh SemEngine release — **clean reseed, not in
    place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
    handles). SemEngine `v0.1.0-beta.1`, Go 1.27.5, nats-server 2.15.4,
    composition generation still 11, so a kept store boots on its retained
@@ -1966,7 +2224,7 @@ The list below is the shape up to the latest public tag, beta.20:
    (Rust). A restricted NATS user needs
    `$JS.API.DIRECT.GET.KV_INCOMING_INDEX`. No scorecard on this tag (#922). Still
    open on 2027-01-01: #803, #838, #844.
-2. `v1.0.0-beta.19` is the tenth SemEngine release — **clean reseed, not in
+3. `v1.0.0-beta.19` is the tenth SemEngine release — **clean reseed, not in
    place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
    handles). SemEngine `v0.1.0-alpha.18`, Go 1.26.12, composition generation 7 to
    11 (8: graph-ingest without `ports.outputs`, #772; 9: source-manifest without
@@ -1982,7 +2240,7 @@ The list below is the shape up to the latest public tag, beta.20:
    6,000 to 3,500 bytes. #444: own predicate IRIs under
    `https://w3id.org/c360/semsource/`. No scorecard on this tag. Still open on
    2027-01-01: #740.
-3. `v1.0.0-beta.18` is the ninth SemEngine release — **clean reseed, not in
+4. `v1.0.0-beta.18` is the ninth SemEngine release — **clean reseed, not in
    place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
    handles). Same SemEngine pin, composition generation still 7, no existing ID
    changes form, and a kept store boots, but #718's wrong type-parameter,
@@ -2006,7 +2264,7 @@ The list below is the shape up to the latest public tag, beta.20:
    join the passage title. #673: `doc_links.state` on both status surfaces.
    Inventory on the released image (set 2005): 42/52, 0 wrong; relationship 4/7,
    dogfood 33/36. Still open on 2027-01-01: #683, C360Studio/semengine#1001.
-4. `v1.0.0-beta.17` is the eighth SemEngine release — **in place from
+5. `v1.0.0-beta.17` is the eighth SemEngine release — **in place from
    beta.16**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `go.mod`, `config/`, `cmd/` or `entityid/` change,
    no reseed (from beta.12 or earlier, the beta.13 reset first). It fixes #660
@@ -2041,7 +2299,7 @@ The list below is the shape up to the latest public tag, beta.20:
    watch or sweep gains no link, while in a mixed one a frozen source's pass
    also links watched passages. Acceptance is PR #661's tests and live run;
    the regrade is #663.
-5. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
+6. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
    beta.15**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `config/` change, no reseed (from beta.12 or
    earlier, the beta.13 reset first). `go.mod` adds only `goldmark` and
@@ -2077,7 +2335,7 @@ The list below is the shape up to the latest public tag, beta.20:
    accepted watched create or edit directly (even unchanged bytes, first time
    after startup). Still open on 2027-01-01: #625.
    Acceptance is the PR-level proofs; the regrade is #657.
-6. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
+7. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
    beta.14**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). The staleness pass follows a code symbol's `belongs` chain to its
@@ -2095,7 +2353,7 @@ The list below is the shape up to the latest public tag, beta.20:
    symbol seeds exclude `symbol_removed`; other reasons keep their visibility.
    SemEngine-computed relations and impact counts can still count a removed
    caller (semengine#899). Acceptance is PR #594's tests (#458).
-7. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
+8. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
    beta.13**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). New Go `calls` (#577) and `implements` (#588) facts reach a kept
@@ -2117,7 +2375,7 @@ The list below is the shape up to the latest public tag, beta.20:
    Acceptance is the PR-level proofs plus the semengine runs on #586 and #589;
    the mini followed `main` in 4 m 38 s (#544 DoD 3). Cross-repository
    linking (#576, #581) is deferred to F.
-8. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
+9. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
    beta.12 SemEngine pin (`v0.1.0-alpha.8` plus untagged `b4def72`), fresh
    storage and a reseed of the owned NATS volume only. The fresh store
    re-mints the platform identity (second ID segment), so every saved handle
@@ -2140,7 +2398,7 @@ The list below is the shape up to the latest public tag, beta.20:
    returns its body (#539; contract #542).
    Acceptance is the PR-level proofs; the mini moves to the tag in #544. See
    `docs/integration/beta13-adoption-note.md`.
-9. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
+10. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
    dependency and image IDs, injective commit, document and media IDs, the
    `streams` config key replaced by `graph_stream` (file-backed GRAPH by
@@ -2149,13 +2407,13 @@ The list below is the shape up to the latest public tag, beta.20:
    #399–#402, #406, #419, #424, #377); the scorecard regrade (#387) and the mini
    dogfood measurement (#407) follow the tag. See
    `docs/integration/beta12-adoption-note.md`.
-10. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
+11. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
    `v0.1.0-alpha.8`, one entity ID per declaration across code and config files,
    refusals for sources that would share an entity-ID system, and GRAPH workqueue
    retention (a beta.10 GRAPH stream refuses boot). Acceptance was the OSH
    warm-restart proof on alpha.8 (#388); the scorecard regrade moved to the
    beta.12 image (#387). See `docs/integration/beta11-adoption-note.md`.
-11. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
+12. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
    semengine `v0.1.0-alpha.6` (embeddings off; `graph-lexical` word search on
    by default), a substrate cutover with zero SemStreams imports, and a clean
    storage break (reordered entity IDs, `semengine_config_<org>_<stem>`, boot
@@ -2163,7 +2421,7 @@ The list below is the shape up to the latest public tag, beta.20:
    alpha.6 (dogfood 32/36, OSH 12/13, R1 36/36). Neural search (04C, #234)
    qualifies after the tag. See ADR-0013 and
    `docs/integration/semengine-adoption-note.md`.
-12. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
+13. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
    tag in the beta line (still SemStreams `v1.0.0-beta.161`; no fresh
    storage, no reseed). It closes v1-blocker #184: `docs/QUICKSTART.md` is
    executable truth — CI extracts its `quickstart:single|multi`-marked
@@ -2177,7 +2435,7 @@ The list below is the shape up to the latest public tag, beta.20:
    `semsource add ast|repo --project/--version` (#189). New capability
    `onboarding-quickstart`; modified `ingestion-readiness` and
    `cli-onboarding`.
-13. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
+14. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
    SemStreams `v1.0.0-beta.161` (no substrate cutover). Repos with submodules
    ingest completely (clone/pull materialize declared trees at their gitlink
    pins, shallow-first with full-fetch fallback; `submodules: false` opts out),
@@ -2193,7 +2451,7 @@ The list below is the shape up to the latest public tag, beta.20:
    ingested submodule code under parent identity (fresh reseed). Known
    upstream dependency: semstreams#986 (config-watcher burst race; SemSource
    defends with a confirm re-put).
-14. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
+15. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
    lifecycle-control slice on top of
    the intentionally breaking graph/foundation refactor checkpoint (no
    upstream shims; fresh NATS storage mandated on adoption, so deployments upgrade via
@@ -2215,21 +2473,21 @@ The list below is the shape up to the latest public tag, beta.20:
    `OpenCatalogReader`. The `graph.query.searchGraph` and `graph.query.summary` operations
    SURVIVE the query-contract closure (the removals were aggregate Go wrappers and shared
    agentic tool registrations).
-14. Core ingestion, governed entity publishing, source manifest/status, fusion
+16. Core ingestion, governed entity publishing, source manifest/status, fusion
    tools, version diffs, and consumer query integration are present.
-15. The default Compose profile is UI-free: `docker compose up` resolves only
+17. The default Compose profile is UI-free: `docker compose up` resolves only
    NATS and SemSource (semembed sits behind the `semantic` profile). In deployment documentation, "headless" means
    this omitted workbench profile; it is not the removed `mode: "headless"`
    configuration value, which must continue to fail validation.
-16. The opt-in `ui` profile now belongs to SemSource and serves the local `ui/`
+18. The opt-in `ui` profile now belongs to SemSource and serves the local `ui/`
    workbench. This is a breaking replacement for the former sibling SemTeams UI
    mapping; SemTeams owns its packaging and consumes unchanged SemSource HTTP,
    MCP, NATS, GraphQL, and governed graph contracts.
-17. Release use requires `SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest>` and no sibling
+19. Release use requires `SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest>` and no sibling
    checkout or host Node.js. Local development is explicit through
    `docker-compose.ui-dev.yml` or `task ui:smoke:dev`; `task ui:e2e` uses the
    lockfile-matched container runner.
-18. OpenSpec task 7.3 is complete. Trusted `main` UI publish/smoke jobs verified
+20. OpenSpec task 7.3 is complete. Trusted `main` UI publish/smoke jobs verified
    revision `25b2816d14a147c1d6eb7b54e40668b51ba3574a` at manifest digest
    `sha256:43edacf62e7908681e7bedd193d1b18f3ebe8f3de438d417c6c091517020ea20`
    for `linux/amd64` and `linux/arm64`, including registry, local, Compose-rendered,

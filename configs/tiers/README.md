@@ -11,7 +11,7 @@ no embedder is composed. It has two compositions — Structural (`graph.lexical_
 |------|------|--------------------|------------------|------------------------------|
 | **0 — Structural** | graph-ingest / index / query / gateway | refused: `501 not_enabled` (byName / prefix / relations / impact only) | none | ✅ (`tier0-foundation.json`, `graph.lexical_search: false`) |
 | **0 — Lexical** (default) | graph-lexical (**BM25** word index) | keyword-statistical: good for term overlap, weak for paraphrase | none | ✅ (`mvp.json`, `tier0-statistical.json`) |
-| **1 — Semantic** | graph-embedding (**HTTP → semembed**), merged with the word index | word and embedding hits merged by rank, paraphrase-robust | **semembed** (:8081, OpenAI-compatible embeddings) | ✅ opt-in (`tier1-semantic.json`, `graph.semantic_search: true`); qualified on alpha.7, `v0.1.0-beta.1` and `v0.1.0-beta.2`, and its answers graded on both betas ([status](#tier-1-status)) |
+| **1 — Semantic** | graph-embedding (**HTTP → semembed**), merged with the word index | word and embedding hits merged by rank, paraphrase-robust | **semembed** (:8081, OpenAI-compatible embeddings) | ✅ opt-in (`tier1-semantic.json`, `graph.semantic_search: true`); qualified on alpha.7, `v0.1.0-beta.1`, `v0.1.0-beta.2` and `v0.1.0-beta.3`; its answers graded on beta.1 and beta.2, not yet on beta.3 ([status](#tier-1-status)) |
 | **2 — Generative** | graph-clustering + LLM community summaries (**seminstruct**) | + community/summary reasoning | **seminstruct** (:8083, inference proxy) | ❌ LLM summaries are not shipped ([semengine#485](https://github.com/C360Studio/semengine/issues/485)); no config ships |
 
 The structural verbs — `code_context`, `code_impact`, and byName/prefix resolution — don't depend on the word
@@ -19,7 +19,7 @@ index or an embedder and work at every tier. `doc_context` needs a source that p
 [Tier 0 — Structural](#tier-0--structural-tier0-foundationjson--works-today)). The tier only changes
 `code_search` NL quality and (Tier 2) community/summary features.
 
-> **On `semengine v0.1.0-beta.2` (`643b2c52`) Tier 0 is the default and Tier 1 is opt-in.** Tier 0 word search is
+> **On `semengine v0.1.0-beta.3` (`1873a7ff`) Tier 0 is the default and Tier 1 is opt-in.** Tier 0 word search is
 > `graph-lexical`, on by default; `graph.embedder_type` is retired and refused at load. Tier 1 is
 > `graph.semantic_search: true` with a `model_registry` embedding endpoint (`tier1-semantic.json`);
 > what has been measured, and on which pin, is in [Tier 1 status](#tier-1-status).
@@ -81,7 +81,8 @@ semsource run --config configs/tiers/tier0-statistical.json
 
 Tier 1 is shipped, opt-in, and off by default. It was qualified on SemEngine alpha.7 with semembed 0.2.1
 ([#234](https://github.com/C360Studio/semsource/issues/234), closed by #327). Its correctness was qualified again on the
-current pin, `v0.1.0-beta.2` (#938), and its answers graded there (#935). The records, oldest first:
+current pin, `v0.1.0-beta.3` (#962). **Its answers were last graded on `v0.1.0-beta.2` (#935), not yet on beta.3.** The
+records, oldest first:
 
 | Build | SemEngine | Measured at Tier 1 |
 |-------|-----------|--------------------|
@@ -92,6 +93,7 @@ current pin, `v0.1.0-beta.2` (#938), and its answers graded there (#935). The re
 | v1.0.0-beta.20 | `v0.1.0-beta.1` | sem\* inventory 60 of 74 and relationship band 4/7, against 59 and 4/7 at Tier 0; dogfood 34/36, OSH 13/13 ([record](../../scripts/scorecard/results/SUMMARY-gate-beta20.md)) |
 | #938, local build | `v0.1.0-beta.2` (`643b2c52`) | setup03a neural lane 72/72, provider faults 15/15, SemEngine repository through compose 27/27; no SemSource scorecard run ([record](../../docs/testing/semengine-beta2/README.md)) |
 | #935, local build | `v0.1.0-beta.2` | sem\* inventory 60 of 74 and relationship band 5/7, against 61 and 5/7 at Tier 0; dogfood 34/36 ([record](../../scripts/scorecard/results/SUMMARY-935-short-replies.md)) |
+| #962, local build | `v0.1.0-beta.3` (`1873a7ff`) | setup03a neural lane 72/72, provider faults 15/15, SemEngine repository through compose 27/27; no SemSource scorecard run ([record](../../docs/testing/semengine-beta3/README.md)) |
 
 What Tier 1 costs beside Tier 0 is in the beta.20 record: 2.2 to 3.6 times the processor time of the first ingest and
 2.5 to 4.9 times the wait.
@@ -142,8 +144,11 @@ instruction itself.
 
 **Switching a running deployment to Tier 1:** a booted deployment keeps its retained composition until the
 file's `config_revision` exceeds the retained one, so raise `config_revision` with the switch or the
-retained Tier 0 wiring stays. Whether graph-embedding backfills a retained Tier 0 store has not been
-measured, so reseed.
+retained Tier 0 wiring stays. No reseed is needed: graph-embedding embeds what the store already holds. Measured
+once on each of SemEngine beta.2 ([record](../../docs/testing/semengine-beta2/README.md), #938) and beta.3
+([record](../../docs/testing/semengine-beta3/README.md), #962), on SemEngine's repository: after the switch on a kept
+Tier 0 store, all 25,761 entities had an embedding and no entity ID changed, with a restart in the middle.
+Semantic search is incomplete until `embedding.ready` is true.
 
 The URL must end in `/v1` (the client adds `/embeddings`), and a reply naming another model is refused.
 Set `dimensions` to the model's vector width (384 for arctic-embed-s): with the width declared, a restart keeps
@@ -319,5 +324,5 @@ not currently expose, so it is off in every deployment.
   unit tests over substrate-shaped replies (`processor/mcp-gateway/disclosure_test.go`), not by a live
   clustered stack.
 - **Tier 1 is opt-in** (`tier1-semantic.json`, `graph.semantic_search: true`). It was
-  qualified on alpha.7, `v0.1.0-beta.1` and `v0.1.0-beta.2`, and its answers were graded on both betas (see
-  [Tier 1 status](#tier-1-status)).
+  qualified on alpha.7, `v0.1.0-beta.1`, `v0.1.0-beta.2` and `v0.1.0-beta.3`, and its answers were graded on
+  beta.1 and beta.2, not yet on beta.3 (see [Tier 1 status](#tier-1-status)).

@@ -1,0 +1,24 @@
+beta20 ready after 26 s
+{"label":"beta20","entities":1037,"docs":{"frozen":{"Passages":486,"Past":0,"PastStale":0,"CurrentStale":0,"NoParent":0},"watched":{"Passages":486,"Past":0,"PastStale":0,"CurrentStale":0,"NoParent":0}},"config":{"code/config.gomod":1,"code/config.manifest":2,"code/config.project":1}}
+[{"handle":"up.semsource-6c9a72.code.golang.function.alpha-greet-go-Run","body":"func Run() string { return Greet() }"}]
+doc_context:       40 rows,        0 leftover
+beta20 clean exit
+main1 ready after 35 s
+{"label":"main1","entities":1039,"docs":{"frozen":{"Passages":486,"Past":66,"PastStale":0,"CurrentStale":0,"NoParent":0},"watched":{"Passages":486,"Past":66,"PastStale":66,"CurrentStale":0,"NoParent":0}},"config":{"code/config.dependency":1,"code/config.gomod":1,"code/config.manifest":3,"code/config.project":1}}
+[{"handle":"up.semsource-6c9a72.code.golang.function.alpha-greet-go-Run","body":"func Run() string { return Greet() }"}]
+doc_context:       40 rows,        8 leftover
+   4 frozen
+   4 watched
+main1 clean exit
+main2 ready after 6 s
+{"label":"main2","entities":1039,"docs":{"frozen":{"Passages":486,"Past":66,"PastStale":0,"CurrentStale":0,"NoParent":0},"watched":{"Passages":486,"Past":66,"PastStale":66,"CurrentStale":0,"NoParent":0}},"config":{"code/config.dependency":1,"code/config.gomod":1,"code/config.manifest":3,"code/config.project":1}}
+[{"handle":"up.semsource-6c9a72.code.golang.function.alpha-greet-go-Run","body":"func Run() string { return Greet() }"}]
+doc_context:       40 rows,        8 leftover
+   4 frozen
+   4 watched
+main2 clean exit
+same code answer and handle
+   1 body read failed; its store is skipped until the next repair pass
+   2 community view unavailable; searches answer without group records until it opens again
+  22 composition finding
+   2 Stream declares discard=new: at its ceiling this stream REFUSES writes rather than evicting

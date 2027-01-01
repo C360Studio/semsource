@@ -141,6 +141,11 @@ docs/testing/semengine-beta2/id-digests.sh "$OUT"/pending-{before,after}.json
 "$STORECHECK" walk 0s 100 true   # deletes 100 entities: a disposable store only
 ```
 
+**`upgrade-check.sh` was changed after the recorded run** (#962). The version that ran accepted an existing `OUT`, and
+there it deleted `src` and overwrote `semsource.json`. The run used a directory of its own, so its result stands. The
+committed script creates `OUT` and refuses an existing path; [upgrade-check-test.sh](../semengine-beta3/upgrade-check-test.sh)
+shows both with docker stubbed. It has not been run against a real store.
+
 ## Not checked
 
 - SemSource's own answer quality (its scorecard bands) on the candidate, and any second model or provider.
