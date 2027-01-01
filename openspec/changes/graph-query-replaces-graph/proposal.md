@@ -1,6 +1,7 @@
 # A new graph query replaces the graph
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:fd3a539efb70
 
 Track: quick (modifies one `source-workbench` Requirement and removes one; no new Requirement, one capability, no gate file).
 
