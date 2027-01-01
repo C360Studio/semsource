@@ -2,10 +2,7 @@
 
 ### Requirement: A project's declared dependencies are listed on request
 
-`graph_search` SHALL accept `dependencies_of`, a project's name, manifest path or full ID, instead of `query`; both or
-neither SHALL be a tool error. It SHALL return every current project that exactly matches, in any indexed repository,
-with its repository, manifest path and the dependencies its stored edges name, each with its stored version and scope.
-A manifest without a project SHALL list what it declares. Nothing SHALL be searched or ranked.
+`graph_search` SHALL accept exactly one nonblank `query` or `dependencies_of`, otherwise return a tool error. `dependencies_of` SHALL list exact project matches across indexed repositories by name, relative manifest path or full project ID, subject to the reply limits. Each project SHALL include its ID, repository, path and direct dependencies from its stored edges with names and any stored versions and scopes. This mode SHALL bypass ranking.
 
 #### Scenario: A Gradle project's dependencies
 
@@ -26,11 +23,15 @@ A manifest without a project SHALL list what it declares. Nothing SHALL be searc
 - **WHEN** `dependencies_of` is `core`
 - **THEN** both return, each with its own repository, path and dependencies
 
-#### Scenario: A script that stands for no project
+#### Scenario: A file without a project
 
-- **GIVEN** `common.gradle` declares `xmlunit:xmlunit:1.6`
-- **WHEN** `dependencies_of` is `common.gradle`
-- **THEN** that file returns with `xmlunit:xmlunit`
+- **WHEN** an agent asks for a standalone `common.gradle` or Dockerfile
+- **THEN** no project is returned
+
+#### Scenario: Incomplete input
+
+- **WHEN** a project listing still has a cursor at the read limit or a batch omits a required dependency
+- **THEN** the tool returns an error without a list or totals
 
 #### Scenario: Both arguments are sent
 
@@ -39,10 +40,7 @@ A manifest without a project SHALL list what it declares. Nothing SHALL be searc
 
 ### Requirement: A dependency list says what it leaves out
 
-Each listed project SHALL carry the total of its direct dependencies and how many are shown, and the count of Go
-indirect ones, which SHALL NOT be listed. A reply SHALL show at most 10 projects and 100 dependencies and state how many
-projects matched. It SHALL say once per manifest kind what that kind's reader does not record, and count dependencies it
-could not read. A failed read of the list SHALL be a tool error.
+The reply SHALL count all matches, show at most 10 projects and 100 rows overall, give direct totals and shown counts per project, count Go indirect dependencies separately and omit their rows. It SHALL state reader limits once per kind. A failed or truncated input listing, failed batch, missing target or inconsistent project, manifest or dependency read SHALL return a tool error without a list.
 
 #### Scenario: A long list is cut
 
@@ -70,22 +68,19 @@ could not read. A failed read of the list SHALL be a tool error.
 
 ### Requirement: An unknown project and an empty one answer differently
 
-When nothing matches `dependencies_of`, the result SHALL list no project and say that no indexed project has that name,
-with up to 5 names that contain it, and that a miss is final only once ingest is ready. A project with no stored
-dependency SHALL be returned with a total of 0 and a note saying so. A project or dependency marked stale, or a Maven
-module entry standing in for its own project, SHALL NOT be returned.
+Every reply with results or a miss SHALL describe the indexed state read and warn that ingest may be incomplete. A miss SHALL return `projects: []` and say no match was found in that read. A project with no recorded direct dependencies SHALL return `total: 0` and say none were recorded. Stale entities, Maven module placeholders and files without projects SHALL NOT be listed.
 
 #### Scenario: A name nothing has
 
 - **GIVEN** an indexed project named `sensorhub-core` and none named `sensorhub`
 - **WHEN** `dependencies_of` is `sensorhub`
-- **THEN** no project returns, and the note says none has that name and suggests `sensorhub-core`
+- **THEN** no project returns and the note says this read found no match
 
 #### Scenario: A project with no dependencies
 
 - **GIVEN** a `go.mod` with no requirement
 - **WHEN** its module is asked for
-- **THEN** the project returns with `total` 0 and a note that its `go.mod` declares none
+- **THEN** the project returns with `total` 0 and a note that no direct dependencies were recorded
 
 #### Scenario: A Maven module is not an empty project
 
@@ -95,6 +90,7 @@ module entry standing in for its own project, SHALL NOT be returned.
 
 #### Scenario: A removed dependency is not listed
 
-- **GIVEN** a dependency marked stale because its manifest no longer declares it
+- **GIVEN** a `go.mod` read again after one of its requirements was removed, so neither its manifest nor its project
+  names that dependency, whose entity is marked stale
 - **WHEN** its project is asked for
 - **THEN** it is not listed

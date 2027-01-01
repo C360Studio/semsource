@@ -62,39 +62,19 @@ matches and no `retrieval` block, because nothing was searched.
 
 ### D2. Finding the project
 
-List the `manifest`, `gomod`, `package` and `project` config entities with the existing pager (`graph/prefixlist`), as the
-dependency rows do, in one request timeout. No index is involved, so index lag cannot hide one. Compare without case:
-
-- the full ID, the whole title, or the title's part after the last `/` or `:` (ignoring `/v2`), so `semsource` finds
-  `github.com/c360studio/semsource`;
-- a manifest's relative path, so `common.gradle` answers with what that script declares.
-
-Stale entities and Maven `<module>` entries are left out. No partial match is used as an answer; on a miss, up to 5
-projects whose name contains the text are suggested. Alternative: the name index, which matches whole titles only.
+Use prefixlist.All for manifest, gomod, package and project under one deadline. Join each current go.mod, package.json, pom.xml or build.gradle manifest to its declared project by ID. Ignore Maven gomod placeholders, stale entities and files without a project. Match the exact full project ID or relative path, or the case-insensitive whole title or short name. Use the last slash component for Go and npm, stripping a Go major suffix first, and the artifact after the colon for Maven. Keep Gradle names whole. Return each project once. Offer no substring suggestions.
 
 ### D3. The rows
 
-For a project, follow its `requires` and `depends` edges; for a manifest with no project, `declares` to dependencies and
-images. Read the targets in batches with `graph.query.batch`. Rows are in name order: `name`, `version`, `scope` (Maven scope, Gradle
-configuration, or `dev` for npm), and `classifier` or `type` when stored. Several values join with ` | `, as today.
-`declared_in` is written once per project, since all its edges come from one file.
+Follow requires for Go, Maven and Gradle and depends for npm. Batch-read the displayed projects' targets. Require the current dependency IDs declared by each manifest and its project to agree and each requested ID to resolve once to a current dependency of that manifest. On disagreement, missing data or a stale referenced target, return a tool error without a list. Sort by name and keep stored versions, scopes (including Gradle configurations and npm dev), classifiers and types. Join distinct values with ` | ` as today.
 
 ### D4. Saying what is missing
 
-- `total` counts direct dependencies; `indirect` counts Go's indirect ones, which are not listed. `shown` is below `total` when cut.
-- At most 10 projects and 100 rows per reply, filled in repository and path order. `projects_matched` is the true count.
-- One sentence per manifest kind in the reply, once, naming what its reader does not record. Go's list needs none.
-- A dependency that could not be read is counted in `unread`. A failed listing or batch is a tool error, never a list.
-- A miss is `projects: []` with a note that no indexed project has that name, and that this is final only once
-  `source_status` says the phase is ready.
-- A project with none has `total: 0` and a note: for Go "declares none", for Gradle "none recorded", with the kind's sentence.
+Fail without a list on a failed listing or batch or a truncated input scan. Keep the 5,000 per-type read limit. Count all matched projects before showing up to 10 in repository and path order. Count all direct rows and Go indirects per displayed project before showing up to 100 direct rows overall. Report projects_matched, total, indirect and shown. Say “Indexed declarations only. Ingest may be incomplete.” On a miss say “No matching project found in this read.” For zero direct rows say “No direct dependencies recorded.” State limits once per returned kind. Go omits replace and exclude. npm reads dependencies and devDependencies. Maven omits parent and dependencyManagement entries. Gradle reads supported coordinates starting on their own lines in dependencies blocks, skipping constraints, project references, catalogs and applied scripts.
 
 ## Risks / Trade-offs
 
-- **The listing grows with the number of manifests.** At most 5,000 of each type are read, as for dependency rows; the note
-  says when that cut it. Not measured on a large npm monorepo.
-- **Short names collide** (`core`, `ui`). Every match is listed with repository and path; the full ID picks one.
-- **A removed dependency** disappears once its manifest is read again, as in the dependency rows.
+The input limit can refuse large repositories. Output limits can hide matches or rows, with counts showing the cut. A failed reparse can leave prior indexed declarations visible. Separate reads do not guarantee a snapshot.
 
 ## Migration Plan
 

@@ -14,14 +14,14 @@ starting this from Backlog on 2027-01-01.
 ## What Changes
 
 `graph_search` gets one optional argument, `dependencies_of`: a project's name, its manifest's path, or its full ID.
-The reply is the declared dependencies and nothing else. For a small Gradle project (values illustrative):
+The reply lists indexed direct declarations. It reports output cuts and fails without a list on incomplete reads. For a small Gradle project (values illustrative):
 
 ```json
 {"projects":[{"project":"sensorhub-datastore-h2","repository":"github-com-acme-osh-core","kind":"gradle",
   "declared_in":"persistence/sensorhub-datastore-h2/build.gradle","id":"<full ID>","total":2,"shown":2,"dependencies":[
   {"name":"com.h2database:h2-mvstore","version":"1.4.200","scope":"implementation"},
   {"name":"org.apache.lucene:lucene-analyzers-common","version":"8.11.2","scope":"embeddedApi"}]}],
- "projects_matched":1,"note":"Gradle: only group:name coordinates written in this file are recorded, ..."}
+ "projects_matched":1,"note":"Indexed declarations only. Ingest may be incomplete. Gradle: ..."}
 ```
 
 Agents use this, including those of SemTeams and SemDragon. The workbench's search panel shows the new argument by
@@ -49,6 +49,7 @@ Approving accepts the recommended option of each decision unless you name anothe
 ## Non-goals
 
 - What depends on a library (the reverse direction), transitive dependencies, and comparing versions.
+- Looking up a standalone Gradle script or a Dockerfile, and suggesting similar names on a miss.
 - Reading more from manifests. Turning a dependency into a link to another indexed repository.
 - The failed lookup when `graph_search` is given one full ID: a separate bug, reported to the coordinator.
 
