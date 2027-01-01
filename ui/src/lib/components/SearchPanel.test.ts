@@ -469,17 +469,17 @@ describe("SearchPanel", () => {
     [
       "a miss with text that was not indexed",
       { ...miss, bodies_not_indexed: 3 },
-      "3 entities were searched without their full text, so a match there would be missed.",
+      "The word index lacked the full text of 3 entities. A word search could miss matches in that text.",
     ],
     [
       "a miss with excluded terms",
       { ...miss, excluded: ["legacy", "old api"] },
-      "The query excludes “legacy” and “old api”, so anything containing them was left out.",
+      "The word search left out entities containing any of these terms: “legacy”, “old api”.",
     ],
     [
       "a miss with damaged entities",
       { ...miss, damaged_entities: 1 },
-      "At least 1 damaged entity was left out, so a result, relationship or suggestion may be missing.",
+      "One graph read skipped 1 damaged entity. Some results, links or suggestions may be missing.",
     ],
     [
       "results with matches that failed to load",
@@ -494,7 +494,7 @@ describe("SearchPanel", () => {
       "3 matches could not be read and are not shown (1 not found, 2 read errors).",
     ],
     [
-      "results without the search by meaning",
+      "results after a merge that failed",
       {
         ...hit,
         merge: {
@@ -504,25 +504,47 @@ describe("SearchPanel", () => {
           code: "internal",
         },
       },
-      "Search by meaning did not take part, so only words were searched (code: internal).",
+      "Only the word search contributed to finding matches. Reason: request to graph.embedding.query.similar: timeout (code: internal).",
+    ],
+    [
+      "a miss after a merge that failed without a code",
+      { ...miss, merge: { honoured: false, reason: "no reply in time" } },
+      "Only the word search contributed to finding matches. Reason: no reply in time.",
+    ],
+    [
+      "results after a merge that failed without a reason",
+      { ...hit, merge: { honoured: false, code: "internal" } },
+      "Only the word search contributed to finding matches (code: internal).",
     ],
     [
       "results without the word search",
       { ...hit, merge: { honoured: true, detail: "index_not_ready" } },
-      "The word index was not ready, so only search by meaning was used.",
+      "The word index was not ready. Only search by meaning contributed to finding matches.",
     ],
   ])("says what is missing beside %s", async (_name, reply, caveat) => {
     await searchFor(reply);
     const note = await screen.findByRole("note", {
-      name: "This answer may be incomplete",
+      name: "Limits of this answer",
     });
     expect(note).toHaveTextContent(caveat);
-    expect(note).not.toHaveTextContent(/opaque|graph\.embedding/);
+    expect(note).not.toHaveTextContent(/opaque/);
   });
 
   // spec: source-workbench / Truthful evidence presentation
-  it("shows no caveat on a complete answer", async () => {
-    await searchFor({ ...hit, merge: { honoured: true, detail: "merged" } });
+  it.each([
+    ["no merge", {}],
+    ["a full merge", { merge: { honoured: true, detail: "merged" } }],
+    [
+      "empty counts and lists",
+      {
+        unhydrated: [],
+        damaged_entities: 0,
+        bodies_not_indexed: 0,
+        excluded: [],
+      },
+    ],
+  ])("shows no caveat for %s", async (_name, reply) => {
+    await searchFor({ ...hit, ...reply });
     await screen.findByRole("article", { name: /result detail/i });
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
@@ -545,8 +567,8 @@ describe("SearchPanel", () => {
 
   // spec: source-workbench / Truthful evidence presentation
   it.each([
-    ["error", "The source body could not be read."],
-    ["not_found", "The source body was not found."],
+    ["error", "The body could not be read."],
+    ["not_found", "This lookup did not find the body."],
   ])("says why a body is missing (%s)", async (body_reason, text) => {
     await searchFor({ nodes: [{ name: "Retry", body_reason }] });
     expect(

@@ -639,8 +639,8 @@ describe("GraphPanel", () => {
       query,
       rendererFactory: rendererFactory([]),
     });
-    const graphCaveat = { name: "The graph shown may be incomplete" };
-    const queryCaveat = { name: "The last query's answer may be incomplete" };
+    const graphCaveat = { name: "Limits of the graph shown" };
+    const queryCaveat = { name: "Limits of the last query's answer" };
     const investigate = () =>
       userEvent.click(
         screen.getByRole("button", { name: /investigate graph/i }),
@@ -655,7 +655,7 @@ describe("GraphPanel", () => {
     await investigate();
     const missed = await screen.findByRole("note", queryCaveat);
     expect(missed).toHaveTextContent(
-      "3 entities were searched without their full text, so a match there would be missed.",
+      "The word index lacked the full text of 3 entities. A word search could miss matches in that text.",
     );
     expect(missed).not.toHaveTextContent("could not be read");
     expect(screen.getByRole("note", graphCaveat)).toHaveTextContent(

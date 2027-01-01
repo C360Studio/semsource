@@ -61,7 +61,12 @@ describe("parseFusionResponse", () => {
       damaged_entities: 2,
       bodies_not_indexed: 3,
       excluded: ["legacy"],
-      merge: { honoured: false, detail: "merged", code: "internal" },
+      merge: {
+        honoured: false,
+        detail: "merged",
+        reason: "late",
+        code: "internal",
+      },
       truncated: false,
       paths_truncated: true,
     });

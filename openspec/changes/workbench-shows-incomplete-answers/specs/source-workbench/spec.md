@@ -20,12 +20,14 @@ caveat beside its results, miss or deferral for as long as that answer is shown.
 - **WHEN** the workbench receives the updated state
 - **THEN** both its graph projection and detail view display the new attributes
 
-#### Scenario: A miss did not search everything
+#### Scenario: A miss with limited coverage
 
 - **GIVEN** a search or graph reply holds a miss with `bodies_not_indexed` above 0, `excluded` terms or
   `damaged_entities` above 0
 - **WHEN** the panel shows the miss
-- **THEN** a caveat beside it says, for each of them, what was not searched or was left out
+- **THEN** a caveat beside it says, for each of them, that the word index lacked the full text of that many entities, that
+  the word search left out entities containing the terms, or that one graph read skipped that many damaged entities
+- **AND** it does not present a count as a fault or as a number of lost matches
 
 #### Scenario: Some matches failed to load
 
@@ -33,12 +35,18 @@ caveat beside its results, miss or deferral for as long as that answer is shown.
 - **WHEN** the panel shows the results
 - **THEN** a caveat beside them says how many matches could not be read, and why
 
-#### Scenario: One of the two searches did not take part
+#### Scenario: Only the word search contributed
 
-- **GIVEN** a reply's `merge` is not honoured, or is honoured with detail `index_not_ready`
+- **GIVEN** a reply's `merge` is not honoured
 - **WHEN** the panel shows the answer
-- **THEN** a caveat says that only words, or only meaning, were searched
-- **AND** it shows a failed merge's code but not its reason text
+- **THEN** a caveat says that only the word search contributed
+- **AND** it shows the supplied reason and code whenever present as plain text
+
+#### Scenario: Only search by meaning contributed
+
+- **GIVEN** a reply's `merge` is honoured with detail `index_not_ready`
+- **WHEN** the panel shows the answer
+- **THEN** a caveat says that the word index was not ready and only search by meaning contributed
 
 #### Scenario: Every match failed to load
 
@@ -56,9 +64,9 @@ caveat beside its results, miss or deferral for as long as that answer is shown.
 
 - **GIVEN** a result has no body and a `body_reason`
 - **WHEN** the user selects it
-- **THEN** the detail says whether the body was not found or could not be read
+- **THEN** the detail says whether this lookup did not find the body or the body could not be read
 
-#### Scenario: A complete answer
+#### Scenario: An answer with nothing to report
 
-- **WHEN** a reply reports nothing incomplete
+- **WHEN** a reply has no `merge` or an honoured one with detail `merged`, and its counts and lists are absent or empty
 - **THEN** no caveat is shown
