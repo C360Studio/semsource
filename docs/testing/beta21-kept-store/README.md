@@ -78,9 +78,10 @@ on a timeout, leftovers that are never all marked stale, a failed or empty answe
 - *2027-01-01, same binaries, complete:* the same counts, ready in 26, 10 and 7 s. The stub test then showed that
   unpacking the documents through a pipe could stop the script, so they go through a file, and the recorded run followed.
 
-After the recorded run the script got one more guard: an empty answer now fails it. The recorded answers were not empty.
+After the recorded run the script got one more guard: an empty answer now fails it. The
+committed script then ran once more on the same binaries: exit 0, the same counts, ready in 25, 10 and 7 s.
 
 ## Limits
 
-- Two complete runs on this code, at Tier 0, on SemSource's own documents.
+- Three complete runs on this code, at Tier 0, on SemSource's own documents.
 - An `s3` source was not part of the run. That it marks leftovers stale with watching off is read from the code.
