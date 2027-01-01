@@ -43,7 +43,8 @@ ask(){ curl -sf --max-time 20 -XPOST -H 'Content-Type: application/json' 127.0.0
 start(){ # LABEL BINARY WANT_STALE
   local t0=$SECONDS s settled=''
   "$2" run --config "$R/semsource.json" >"$R/$1.log" 2>&1 & pid=$!
-  until s=$(curl -sf --max-time 5 127.0.0.1:$http/source-manifest/status) && jq -e '.phase=="ready" and .index.ready==true' <<<"$s" >/dev/null; do
+  # embedding is the word index at Tier 0: doc_context has no rows before it is ready.
+  until s=$(curl -sf --max-time 5 127.0.0.1:$http/source-manifest/status) && jq -e '.phase=="ready" and .index.ready==true and .embedding.ready==true' <<<"$s" >/dev/null; do
     [ "$(df -Pk "$here" | awk 'NR==2{print $4}')" -ge $((11*1024*1024)) ] || { echo "disk under 11 GiB"; exit 3; }
     kill -0 $pid 2>/dev/null || { echo "$1 exited"; tail -20 "$R/$1.log"; exit 1; }
     [ $((SECONDS-t0)) -lt "$ready_limit" ] || { echo "$1 not ready: $s"; exit 1; }
@@ -58,7 +59,7 @@ start(){ # LABEL BINARY WANT_STALE
   [ -n "$settled" ] || { echo "$1: the watched source's leftovers were not all marked stale"; exit 1; }
   jq -c --arg l "$1" '{label:$l,entities,docs,config:(.types|with_entries(select(.key|test("config\\."))))}' "$R/$1.json"
   ask code-context '{"query":"Run","want":["body"],"budget":{"max_nodes":1}}' | jq -c '[.nodes[]|{handle,body}]' | tee "$R/$1.code"
-  ask doc-context '{"query":"how does a reset keep the sources in the config file","want":["body"],"budget":{"max_nodes":40}}' | jq -r '.nodes[].handle' | sort >"$R/$1.hits"
+  ask doc-context '{"query":"how does a reset keep the sources in the config file","want":["body"],"budget":{"max_nodes":40}}' | tee "$R/$1.docs" | jq -r '.nodes[].handle' | sort >"$R/$1.hits"
   jq -r '.past_ids[]?' "$R/$1.json" | sort | comm -12 - "$R/$1.hits" >"$R/$1.leftover"
   echo "doc_context: $(wc -l <"$R/$1.hits") rows, $(wc -l <"$R/$1.leftover") leftover"
   cut -d. -f3 "$R/$1.leftover" | sort | uniq -c

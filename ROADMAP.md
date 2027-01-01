@@ -172,9 +172,10 @@ tracked in #683 until it is reached; of the band's three misses on beta.20,
 ## v1.0.0-beta.21: Shorter Replies and the v1 Gate
 
 The twelfth SemEngine release. It closes the gaps the v1 gate measured on beta.20
-and starts the hardening for rc.1. The tag and its image digests will be recorded
-on #959. The SemEngine pin moves from `v0.1.0-beta.1` to `v0.1.0-beta.3` (#938,
-#962). Go and the bundled NATS server stay at 1.27.5 and 2.15.4.
+and fixes faults in sources, status, setup and the workbench. The tag and its image
+digests will be recorded on #959. The SemEngine pin moves from `v0.1.0-beta.1` to
+`v0.1.0-beta.3` (#938, #962). Go and the bundled NATS server stay at 1.27.5 and
+2.15.4.
 
 **To upgrade from beta.20 or earlier**
 
@@ -189,8 +190,10 @@ on #959. The SemEngine pin moves from `v0.1.0-beta.1` to `v0.1.0-beta.3` (#938,
    beta.21 for every `beta.13` in its recipe. The recipe is for the bundled NATS: it
    validates the config, then removes only the project's `nats-data` volume. With an
    external NATS, give SemSource fresh, empty storage there instead.
-4. **Wait** for `/source-manifest/status` to report `phase: "ready"` and
-   `index.ready: true`, and for `code_search` at Tier 1 also `embedding.ready: true`.
+4. **Wait** for `/source-manifest/status` to report `phase: "ready"`,
+   `index.ready: true` and `embedding.ready: true`. At Tier 0 `embedding` is the word
+   index. Until it is ready, `doc_context`, `code_search` and `graph_search` can
+   answer with nothing.
 5. **Look up every saved entity handle again.** The fresh store has a new platform
    identity, the second segment of every full ID.
 
@@ -365,14 +368,15 @@ the workbench's source list.
 - *SemEngine beta.3* (#962, on the mini, 2026-12-31). The known-answer corpus at
   both tiers, an outage of the embedding service, and SemEngine's own repository
   through Compose passed, in single runs. So did a separate 11-entity beta.2 store
-  started twice in place. SemEngine's own Tier 1 search test scored the same as on
+  started twice in place. The build predates the changes of #452, #475, #477, #478,
+  #925, #954 and #957. SemEngine's own Tier 1 search test scored the same as on
   beta.2. [Record](docs/testing/semengine-beta3/README.md).
-- *A beta.20 store kept in place* (the mini, 2026-12-31, Tier 0, 1,037 entities, one
-  run). A build of `main` started on it twice, ready in 16 seconds each time, with no
-  error logged and the same code answer and entity ID.
+- *A beta.20 store kept in place* (the mini, 2027-01-01, Tier 0, 1,037 entities, one
+  run). A build of `main` on SemEngine beta.3 started on it twice, ready in 10 and 7
+  seconds, with no error logged and the same code answer and entity ID.
   [Record](docs/testing/beta21-kept-store/README.md).
 
-**Known limits** (states checked 2026-12-31; all open except #936, whose
+**Known limits** (states checked 2027-01-01; all open except #936, whose
 measurement is finished)
 
 - The released image has not been graded, and no gate question was asked on SemEngine

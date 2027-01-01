@@ -17,15 +17,15 @@ esac'
 stub "$tmp/bin/nc" '[ "$3" = 24222 ] && [ "$CASE" != nats ]'
 stub "$tmp/bin/sleep" '/bin/sleep 0.01'
 stub "$tmp/bin/curl" 'case "$*" in
-  *status*) [ -e "$UP" ] || exit 7; [ "$CASE" = ready ] && echo "{\"phase\":\"seeding\"}" || echo "{\"phase\":\"ready\",\"index\":{\"ready\":true}}";;
+  *status*) [ -e "$UP" ] || exit 7; [ "$CASE" = words ] && w=false || w=true; [ "$CASE" = ready ] && echo "{\"phase\":\"seeding\"}" || echo "{\"phase\":\"ready\",\"index\":{\"ready\":true},\"embedding\":{\"ready\":$w}}";;
   *code-context*) n=$(cat "$COUNT" 2>/dev/null || echo 0); echo $((n+1)) >"$COUNT"; [ "$CASE" = "cmp$n" ] && b=other || b=same; echo "{\"nodes\":[{\"handle\":\"h\",\"body\":\"$b\"}]}";;
-  *doc-context*) echo "{\"nodes\":[{\"handle\":\"o.p.watched.a\"}]}";;
+  *doc-context*) [ "$CASE" != rows ] || { echo "{\"nodes\":null}"; exit; }; echo "{\"nodes\":[{\"handle\":\"o.p.watched.a\"}]}";;
 esac'
 pids=()
 case_(){ run "$@" & pids+=($!); } # the cases share nothing, so they run together
 run(){ # CASE WANT_EXIT WANT_REMOVED WANT_OUTPUT
   local d="$tmp/$1" code=0 limit=60 removed
-  [ "$1" != ready ] || limit=1
+  case $1 in ready|words) limit=1;; esac
   mkdir -p "$d/run"; echo keep >"$d/run/sentinel"; cp "$here/check.sh" "$d/"
   for b in beta20 main; do stub "$d/semsource-$b" 'trap "rm -f \"$UP\"; exit 0" TERM; touch "$UP"; while :; do /bin/sleep 0.02; done'; done
   stub "$d/passages" '[ "$CASE" != passages ] || exit 1; [ "$CASE" = stale ] && s=1 || s=2
@@ -42,6 +42,8 @@ case_ create 125 '' 'files:'
 case_ start 125 "$own" 'files:'
 case_ nats 1 "$own" 'NATS did not answer'
 case_ ready 1 "$own" 'beta20 not ready'
+case_ words 1 "$own" 'beta20 not ready'
+case_ rows 5 "$own" 'Cannot iterate over null'
 case_ passages 1 "$own" 'beta20 ready after'
 case_ stale 1 "$own" 'main1: the watched source'
 case_ cmp1 1 "$own" 'beta20.code.*differ'
