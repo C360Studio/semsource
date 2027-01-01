@@ -319,25 +319,32 @@ func entityProperties(e substrateEntity) map[string]string {
 		if len(props) >= maxMatchProperties {
 			break
 		}
-		var vals []string
-		for _, t := range e.Triples {
-			if t.Predicate != pred {
-				continue
-			}
-			if v := objectScalar(t.Object); v != "" {
-				vals = append(vals, v)
-			}
-		}
-		if len(vals) == 0 {
+		value := joinedValues(e, pred)
+		if value == "" {
 			continue
 		}
-		slices.Sort(vals)
 		if props == nil {
 			props = make(map[string]string, maxMatchProperties)
 		}
-		props[pred] = truncateValue(strings.Join(slices.Compact(vals), " | "))
+		props[pred] = value
 	}
 	return props
+}
+
+// joinedValues renders e's distinct values of pred as entityProperties says, or
+// "" when it has none.
+func joinedValues(e substrateEntity, pred string) string {
+	var vals []string
+	for _, t := range e.Triples {
+		if t.Predicate != pred {
+			continue
+		}
+		if v := objectScalar(t.Object); v != "" {
+			vals = append(vals, v)
+		}
+	}
+	slices.Sort(vals)
+	return truncateValue(strings.Join(slices.Compact(vals), " | "))
 }
 
 // truncateValue enforces the per-value byte cap without ever splitting a

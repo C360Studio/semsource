@@ -34,7 +34,14 @@ import (
 // (add_source 1,932, code_impact 1,447, graph_search 1,226, source_status
 // 1,186, doc_context 1,103, code_search 1,050, code_context 923, code_changes
 // 773, remove_source 625). The new ceiling restores about 1 KB of headroom.
-const toolsListBudgetBytes = 11264
+//
+// Raised 2027-01-01 from 11264 for #958 (openspec change
+// project-dependencies-over-mcp, D1): main measured 11,182 B; graph_search's
+// `dependencies_of` argument and the sentence naming it brought it to 11,507 B
+// (graph_search 2,066, add_source 1,938, code_impact 1,626, code_search 1,285,
+// source_status 1,186, doc_context 1,079, code_context 909, code_changes 773,
+// remove_source 625).
+const toolsListBudgetBytes = 12288
 
 // TestToolsListSchemaBudget measures the serialized size of every registered
 // tool (as an MCP client receives it) and fails when the total exceeds the

@@ -150,6 +150,7 @@ describe("SearchPanel", () => {
       { query: "Start", offset: 0, limit: "x" },
     ],
     ["graph_search", { query: "how" }, { query: "how" }],
+    ["graph_search", { dependencies_of: "h2" }, { dependencies_of: "h2" }],
     [
       "code_changes",
       { project: "svc", from: "1.0.0", to: "1.1.0" },
