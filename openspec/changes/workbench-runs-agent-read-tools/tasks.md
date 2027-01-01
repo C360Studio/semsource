@@ -28,15 +28,15 @@
 
 ## 2. Part 2: open a result in the graph view (second pull request, "Closes #925")
 
-- [ ] 2.1 Full IDs on request: `trimReply` and `trimDependents` return the map (`short_id.go:153`), and the request reaches
+- [x] 2.1 Full IDs on request: `trimReply` and `trimDependents` return the map (`short_id.go:153`), and the request reaches
   `fusionQuery`, `fusionSend` and `searchQuery` (`query_tools.go`). Proof: with the request every shortened ID maps to its source ID, two
   repositories with one short ID included; without it the result has no `_meta` and the same text.
-- [ ] 2.2 `/doc-context/context` with `want: ["graph"]` and a passage or dependency ID returns that one entity's graph: an
+- [x] 2.2 `/doc-context/context` with `want: ["graph"]` and a passage or dependency ID returns that one entity's graph: an
   integration test, before any UI work relies on it. If it does not, stop and bring D5 back to the owner.
-- [ ] 2.3 "Open in graph" in the reply view and the graph panel. Proof: unit and browser tests for a code, a passage, a
+- [x] 2.3 "Open in graph" in the reply view and the graph panel. Proof: unit and browser tests for a code, a passage, a
   `graph_search` and a `code_changes` result; no button for a commit, a folder or a short ID without a map; the graph
   not ready; `doc_context` partial; a shown graph kept until the document's reply.
-- [ ] 2.4 The `source-workbench` Purpose names both graph routes. The checks of 1.10 again.
+- [x] 2.4 The `source-workbench` Purpose names both graph routes. The checks of 1.10 again.
 
 ## 3. Archive
 

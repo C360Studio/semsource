@@ -13,6 +13,7 @@ import {
 import type { Capability } from "$lib/contracts/capabilities";
 import {
   exchange,
+  replyFullIds,
   replyText,
   toolList,
   type ExchangeName,
@@ -637,5 +638,117 @@ describe("SearchPanel", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Running");
     view.unmount();
     expect(pending[1].signal.aborted).toBe(true);
+  });
+
+  const acme = (repository: string, tail: string) =>
+    `acme.semsource-1a2b3c.${repository}.${tail}`;
+  const start = "golang.function.main-go-Start";
+  const both = { graph_projection: {}, doc_context: {} };
+  const opens = () =>
+    screen.queryAllByRole("button", { name: /^Open in graph/ });
+
+  // spec: source-workbench / A result opens in the graph view
+  it("opens the entity of the result's own repository", async () => {
+    const onOpen = vi.fn();
+    const run = vi.fn<RunTool>().mockResolvedValue({
+      text: JSON.stringify({
+        nodes: [
+          { handle: start, repository: "a" },
+          { handle: start, repository: "b" },
+        ],
+      }),
+      isError: false,
+      fullIds: {
+        a: { [start]: acme("a", start) },
+        b: { [start]: acme("b", start) },
+      },
+    });
+    await ask(run, { routes: both, onOpen });
+    await reply();
+    expect(opens()).toHaveLength(2);
+    await userEvent.click(opens()[1]);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(acme("b", start));
+  });
+
+  // spec: source-workbench / A result opens in the graph view
+  it.each<[ReadTool, string[]]>([
+    [
+      "code_search",
+      ["Start", "Stop"].map((n) =>
+        acme("github-com-acme-svc", `golang.function.main-go-${n}`),
+      ),
+    ],
+    [
+      "code_impact",
+      ["main", "Start"].map((n) =>
+        acme("github-com-acme-svc", `golang.function.main-go-${n}`),
+      ),
+    ],
+    [
+      "doc_context",
+      [acme("github-com-acme-svc", "web.chunk.docs_2fguide_2emd_230012")],
+    ],
+    ["code_changes", ["1-0-0", "1-1-0"].map((v) => acme(`svc-${v}`, start))],
+  ])("opens every entity of the recorded %s reply", async (tool, ids) => {
+    const onOpen = vi.fn();
+    await ask(
+      vi.fn<RunTool>().mockResolvedValue({
+        text: replyText(tool),
+        isError: false,
+        fullIds: replyFullIds(tool),
+      }),
+      { routes: both, onOpen },
+    );
+    await reply();
+    for (const button of opens()) await userEvent.click(button);
+    expect(onOpen.mock.calls.map(([id]) => id as string)).toEqual(ids);
+  });
+
+  // spec: source-workbench / A result opens in the graph view
+  it("offers nothing for a commit, a folder, or a short ID without its full one", async () => {
+    await ask(
+      replying({
+        matches: [
+          { id: acme("a", "git.commit.abc") },
+          { id: acme("a", "code.folder.ctl") },
+          { id: acme("a", start) },
+        ],
+        nodes: [{ handle: start, repository: "a" }],
+      }),
+      { routes: both },
+    );
+    expect(await reply()).toHaveTextContent(acme("a", "git.commit.abc"));
+    expect(opens().map((button) => button.getAttribute("aria-label"))).toEqual([
+      `Open in graph: ${acme("a", start)}`,
+    ]);
+  });
+
+  // spec: source-workbench / A result opens in the graph view
+  it("disables only the results whose route waits, and says why once", async () => {
+    const code = acme("a", start);
+    const view = await ask(
+      replying({
+        matches: [{ id: code }, { id: code }, { id: acme("a", "web.doc.x") }],
+      }),
+      {
+        routes: {
+          graph_projection: { waiting: "Still building" },
+          doc_context: {},
+        },
+      },
+    );
+    await reply();
+    expect(
+      opens().map((button) => (button as HTMLButtonElement).disabled),
+    ).toEqual([true, true, false]);
+    expect(screen.getAllByText(/Still building/)).toHaveLength(1);
+    expect(screen.getByText(/Still building/)).toHaveTextContent(
+      "Code results cannot be opened in the graph yet: Still building",
+    );
+    await view.rerender({ routes: both });
+    expect(opens()[0]).toBeEnabled();
+    expect(screen.queryByText(/Still building/)).not.toBeInTheDocument();
+    await view.rerender({ routes: {} });
+    expect(opens()).toHaveLength(0);
   });
 });

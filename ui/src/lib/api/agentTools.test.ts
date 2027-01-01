@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   exchange,
+  replyFullIds,
   replyText,
   type ExchangeName,
 } from "../../tests/fixtures/mcp";
@@ -58,7 +59,11 @@ describe("agent tools client", () => {
       args,
       new AbortController().signal,
     );
-    expect(reply).toEqual({ text: replyText(tool), isError: false });
+    expect(reply).toEqual({
+      text: replyText(tool),
+      isError: false,
+      fullIds: replyFullIds(tool),
+    });
     await vi.waitFor(() => expect(sent).toHaveLength(4));
     expect(steps(sent)).toEqual([
       "initialize",
@@ -66,7 +71,11 @@ describe("agent tools client", () => {
       "tools/call",
       "DELETE",
     ]);
-    expect(sent[2].message?.params).toEqual({ name: tool, arguments: args });
+    expect(sent[2].message?.params).toEqual({
+      name: tool,
+      arguments: args,
+      _meta: { "semsource/full_ids": true },
+    });
     expect(sent.map(({ session }) => session)).toEqual([
       null,
       "session-1",
@@ -90,6 +99,7 @@ describe("agent tools client", () => {
     ).resolves.toEqual({
       text: "limit must be an integer between 1 and 50",
       isError: true,
+      fullIds: undefined,
     });
   });
 

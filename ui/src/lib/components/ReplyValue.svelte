@@ -1,10 +1,33 @@
 <script lang="ts">
   import { missingBodyText } from "$lib/contracts/caveats";
+  import {
+    fullEntityId,
+    graphRoute,
+    type EntityOpener,
+  } from "$lib/contracts/entityRoute";
   import ReplyValue from "./ReplyValue.svelte";
 
   // Shows any JSON value whole: every field by its own name, in the reply's
   // order, as text. It knows no tool, so it cannot drop a field it has not seen.
-  let { value, name }: { value: unknown; name?: string } = $props();
+  let {
+    value,
+    name,
+    repository,
+    opener,
+  }: {
+    value: unknown;
+    name?: string;
+    /** The repository beside this value, which its short ID needs. */
+    repository?: unknown;
+    opener?: EntityOpener;
+  } = $props();
+
+  const entity = $derived(
+    opener && fullEntityId(name, value, repository, opener.fullIds),
+  );
+  const route = $derived(
+    entity ? opener?.routes[graphRoute(entity)!] : undefined,
+  );
 
   const explanation = $derived(
     name === "body_reason" ? missingBodyText(value) : undefined,
@@ -17,7 +40,7 @@
   {:else}
     <ol>
       {#each value as item, index (index)}
-        <li><ReplyValue value={item} /></li>
+        <li><ReplyValue value={item} {opener} /></li>
       {/each}
     </ol>
   {/if}
@@ -30,7 +53,14 @@
       {#each fields as [field, item] (field)}
         <div>
           <dt>{field}</dt>
-          <dd><ReplyValue value={item} name={field} /></dd>
+          <dd>
+            <ReplyValue
+              value={item}
+              name={field}
+              repository={(value as Record<string, unknown>).repository}
+              {opener}
+            />
+          </dd>
         </div>
       {/each}
     </dl>
@@ -41,6 +71,14 @@
   <span class="empty">""</span>
 {:else}
   {String(value)}
+{/if}
+{#if entity && route}
+  <button
+    type="button"
+    aria-label={`Open in graph: ${String(value)}`}
+    disabled={route.waiting !== undefined}
+    onclick={() => opener?.open(entity)}>Open in graph</button
+  >
 {/if}
 {#if explanation}<span class="explanation">{explanation}</span>{/if}
 
@@ -78,6 +116,23 @@
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
+  }
+
+  button {
+    margin-left: 0.6rem;
+    padding: 0.15rem 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: 0.45rem;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    color: var(--muted);
+    cursor: not-allowed;
   }
 
   pre {

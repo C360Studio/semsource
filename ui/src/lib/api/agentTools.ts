@@ -1,3 +1,4 @@
+import type { FullIds } from "$lib/contracts/entityRoute";
 import { resolveAdvertisedRoute } from "./advertisedRoute";
 
 /** The read tools the workbench may run. The endpoint offers others that change sources. */
@@ -21,6 +22,8 @@ export interface ToolReply {
   /** The text an agent receives, unchanged. */
   text: string;
   isError: boolean;
+  /** Absent from a backend that does not send them. */
+  fullIds?: FullIds;
 }
 
 export type ListTools = (
@@ -45,6 +48,8 @@ export class AgentToolError extends Error {
   }
 }
 
+// Asks for the full IDs behind a reply's short ones; the text stays an agent's.
+const FULL_IDS = "semsource/full_ids";
 const PROTOCOL_VERSION = "2025-06-18";
 const INITIALIZE_ID = 1;
 const REQUEST_ID = 2;
@@ -234,12 +239,14 @@ export async function runReadTool(
     fetcher,
     href,
     "tools/call",
-    { name: tool, arguments: args },
+    { name: tool, arguments: args, _meta: { [FULL_IDS]: true } },
     signal,
   );
   const content = Array.isArray(result.content) ? result.content : [];
   const part = record(content[0]);
+  const fullIds = (record(record(result._meta)?.[FULL_IDS]) ?? undefined) as
+    FullIds | undefined;
   if (content.length !== 1 || typeof part?.text !== "string")
     throw unreadable();
-  return { text: part.text, isError: result.isError === true };
+  return { text: part.text, isError: result.isError === true, fullIds };
 }

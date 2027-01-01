@@ -393,8 +393,65 @@ func TestTrimReplyLeavesOthersVerbatim(t *testing.T) {
 		`{"nodes":[{"class":"c","handle":"` + startID + `"}],"dependents":[1]}`,
 		`{"nodes":[{"class":"c","handle":"` + startID + `"}],"dependents":{"` + startID + `":{"entries":3}}}`,
 	} {
-		if got := string(c.trimReply([]byte(raw), true)); got != raw {
-			t.Errorf("trimReply(%s) = %s, want it unchanged", raw, got)
+		if got, full := c.trimReply([]byte(raw), true); string(got) != raw || len(full) != 0 {
+			t.Errorf("trimReply(%s) = %s with full IDs %v, want it unchanged and none", raw, got, full)
 		}
+	}
+}
+
+// TestFullIDsOnRequest: a call that asks gets every ID its reply shortened, by
+// repository, and no other; the text is the same as without asking, which adds
+// no _meta.
+// spec: mcp-gateway-contract / A caller can ask for the full IDs behind short ones
+func TestFullIDsOnRequest(t *testing.T) {
+	const a, b = shortAuthority + "github-com-acme-a.", shortAuthority + "github-com-acme-b."
+	const start, foreign = "golang.function.main-go-Start", "other.platform-9.x.golang.function.main-go-Start"
+	node := func(id, path string) string { return `{"name":"N","handle":"` + id + `","path":"` + path + `"}` }
+	for _, tc := range []struct{ name, tool, reply, want string }{
+		{"two repositories share a short ID, a foreign ID stays full", "code_search",
+			`{"nodes":[` + node(a+start, "main.go") + `,` + node(b+start, "main.go") + `,` + node(foreign, "main.go") + `]}`,
+			`{"github-com-acme-a":{"` + start + `":"` + a + start + `"},"github-com-acme-b":{"` + start + `":"` + b + start + `"}}`},
+		{"a symbol", "code_context", `{"nodes":[` + node(a+start, "main.go") + `]}`,
+			`{"github-com-acme-a":{"` + start + `":"` + a + start + `"}}`},
+		{"a passage", "doc_context", `{"nodes":[` + node(a+"web.chunk.docs_2fguide_2emd_230012", "docs/guide.md") + `]}`,
+			`{"github-com-acme-a":{"docs/guide.md#12":"` + a + `web.chunk.docs_2fguide_2emd_230012"}}`},
+		{"nodes and dependents", "code_impact",
+			`{"nodes":[` + node(a+start, "main.go") + `],"dependents":{"` + a + start + `":{"entries":[` +
+				node(b+"golang.function.b-go-Use", "b.go") + `,` + node(foreign, "main.go") + `]}}}`,
+			`{"github-com-acme-a":{"` + start + `":"` + a + start + `"},"github-com-acme-b":{"golang.function.b-go-Use":"` + b + `golang.function.b-go-Use"}}`},
+		{"two impact symbols share a short form and stay full", "code_impact",
+			`{"nodes":[` + node(a+start, "main.go") + `,` + node(b+start, "main.go") + `],"dependents":{"` + a + start + `":{},"` + b + start + `":{}}}`, `{}`},
+		{"nothing found", "code_search", `{"misses":[{"query":"N"}]}`, `{}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := shortIDComponent()
+			c.requestFn = (&fakeFusion{reply: tc.reply}).request
+			cs := connect(t, c)
+			plain := callTool(t, cs, tc.tool, map[string]any{"query": "N"})
+			if plain.Meta != nil {
+				t.Errorf("without the request _meta = %v, want none", plain.Meta)
+			}
+			declined, err := cs.CallTool(t.Context(), &mcp.CallToolParams{
+				Meta: mcp.Meta{fullIDsKey: false}, Name: tc.tool, Arguments: map[string]any{"query": "N"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if declined.Meta != nil {
+				t.Errorf("declined: _meta = %v, want none", declined.Meta)
+			}
+			asked, err := cs.CallTool(t.Context(), &mcp.CallToolParams{
+				Meta: mcp.Meta{fullIDsKey: true}, Name: tc.tool, Arguments: map[string]any{"query": "N"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := resultText(t, asked), resultText(t, plain); got != want {
+				t.Errorf("text with the request = %s, want %s", got, want)
+			}
+			got, err := json.Marshal(asked.Meta[fullIDsKey])
+			if err != nil {
+				t.Fatal(err)
+			}
+			sameJSON(t, string(got), tc.want)
+		})
 	}
 }
