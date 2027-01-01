@@ -81,6 +81,7 @@ func (r exchangeRecorder) send(name, method, session, body string) string {
 	}
 	if session != "" {
 		req.Header.Set("Mcp-Session-Id", session)
+		req.Header.Set("MCP-Protocol-Version", "2025-06-18")
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

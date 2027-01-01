@@ -246,11 +246,13 @@ describe("SearchPanel", () => {
       replying({
         future_field: { nested: [true, null, "", [], {}] },
         count: 0,
+        missing: null,
+        blank: "",
       }),
     );
     expect(
       (await reply()).querySelector("dl")?.textContent?.replace(/\s+/g, ""),
-    ).toBe('future_fieldnestedtruenull""[]{}count0');
+    ).toBe('future_fieldnestedtruenull""[]{}count0missingnullblank""');
   });
 
   // spec: source-workbench / A tool reply is shown whole
