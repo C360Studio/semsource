@@ -34,6 +34,18 @@ manifests never share one. It carries name, version(s) and the manifest's absolu
 
 The tool list measures 11,182 of 11,264 bytes (`schema_budget_test.go`), so any addition raises that limit.
 
+**When stored edges and markers disagree after an ordinary edit**
+
+- A version bump keeps the dependency's ID (`entities.go:138`). A requirement removed from a watched manifest leaves both
+  edge lists before the staleness pass marks it (`processor/cfgfile-source/component.go:391`, `:424`). Neither lasts.
+- A requirement put back, for example by switching branches, has both edges again at once, and keeps its stale marker until
+  a later pass clears it (`component.go:617`, `processor/supersession/declarations.go:68`). That pass waits for the source
+  to settle and for other passes. A refused request for it is not sent again until the next edit or restart.
+- A source with `watch: false`, whose manifest lost its last dependency while SemSource was down, keeps the project's old
+  edge until a reseed. The new project publish has no edge, a predicate it omits is kept
+  (SemEngine `graph-ingest/entity_writes.go:247`), and only watched sources reconcile a first publish (`component.go:426`).
+  The manifest's list is right, because it still names the project and so is replaced. No pass marks it (`:523`).
+
 ## Goals / Non-Goals
 
 One call from a project's name to its declared dependencies, in any indexed repository, honest about what is missing.
@@ -66,7 +78,7 @@ Use prefixlist.All for manifest, gomod, package and project under one deadline. 
 
 ### D3. The rows
 
-Follow requires for Go, Maven and Gradle and depends for npm. Batch-read the displayed projects' targets. Require the current dependency IDs declared by each manifest and its project to agree and each requested ID to resolve once to a current dependency of that manifest. On disagreement, missing data or a stale referenced target, return a tool error without a list. Sort by name and keep stored versions, scopes (including Gradle configurations and npm dev), classifiers and types. Join distinct values with ` | ` as today.
+Follow requires for Go, Maven and Gradle and depends for npm. Batch-read the displayed projects' targets. List the dependencies that both the manifest and its project name. Each dependency the manifest declares needs the project's edge and must resolve once; otherwise return a tool error without a list. Leave out a project edge the manifest does not declare: it is a former declaration. Ignore a stale marker on a dependency both name: the pass that clears it has not run yet. Sort by name and keep stored versions, scopes (including Gradle configurations and npm dev), classifiers and types. Join distinct values with ` | ` as today.
 
 ### D4. Saying what is missing
 

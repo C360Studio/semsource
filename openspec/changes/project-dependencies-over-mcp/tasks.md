@@ -12,7 +12,7 @@
   `isStale` and `isMajorVersion`. Premise: `handler/cfgfile/entities.go:39`, `:530`. Proof: entities made by the real
   `cfgfile` handler from a `go.mod`, `package.json`, `pom.xml` with a module, `build.gradle`, plus negative cases for standalone scripts and Dockerfiles, served through the gateway's `requestFn`; the same name in two repositories; a stale project.
 - [ ] 1.3 Rows, totals, limits and notes (D3, D4). Premise: edges at `entities.go:111`, `:224`, `:422`, `:601`. Proof: one test per
-  scenario of the three requirements, expected values written as literals. Cover a cut scan, a missing Go target, mismatched manifest and project edges, a stale referenced target, and a miss during ingest.
+  scenario of the three requirements, expected values written as literals. Cover a cut scan, a missing Go target, mismatched manifest and project edges in each direction, a dependency named by both but marked stale, and a miss during ingest.
 - [ ] 1.4 One integration test through the real `graph-ingest` listing and batch read. It needs a container, so it runs in CI.
 
 ## 2. What the agent and the reader see

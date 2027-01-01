@@ -40,7 +40,7 @@
 
 ### Requirement: A dependency list says what it leaves out
 
-The reply SHALL count all matches, show at most 10 projects and 100 rows overall, give direct totals and shown counts per project, count Go indirect dependencies separately and omit their rows. It SHALL state reader limits once per kind. A failed or truncated input listing, failed batch, missing target or inconsistent project, manifest or dependency read SHALL return a tool error without a list.
+The reply SHALL count all matches, show at most 10 projects and 100 rows overall, give direct totals and shown counts per project, count Go indirect dependencies separately and omit their rows. It SHALL state reader limits once per kind. A failed or truncated input listing, failed batch, missing target or declared dependency without its project edge SHALL return a tool error without a list. A project edge its manifest does not declare SHALL be left out.
 
 #### Scenario: A long list is cut
 
@@ -68,7 +68,7 @@ The reply SHALL count all matches, show at most 10 projects and 100 rows overall
 
 ### Requirement: An unknown project and an empty one answer differently
 
-Every reply with results or a miss SHALL describe the indexed state read and warn that ingest may be incomplete. A miss SHALL return `projects: []` and say no match was found in that read. A project with no recorded direct dependencies SHALL return `total: 0` and say none were recorded. Stale entities, Maven module placeholders and files without projects SHALL NOT be listed.
+Every reply with results or a miss SHALL describe the indexed state read and warn that ingest may be incomplete. A miss SHALL return `projects: []` and say no match was found in that read. A project with no recorded direct dependencies SHALL return `total: 0` and say none were recorded. Stale projects, Maven module placeholders and files without projects SHALL NOT be listed.
 
 #### Scenario: A name nothing has
 
@@ -94,3 +94,16 @@ Every reply with results or a miss SHALL describe the indexed state read and war
   names that dependency, whose entity is marked stale
 - **WHEN** its project is asked for
 - **THEN** it is not listed
+
+#### Scenario: A dependency put back is listed
+
+- **GIVEN** a dependency that its manifest and its project both name again, still marked stale until the next staleness pass
+- **WHEN** its project is asked for
+- **THEN** it is listed, and the result is not an error
+
+#### Scenario: A source that is not watched lost its last dependency
+
+- **GIVEN** a `watch: false` source whose `go.mod` no longer declares its only requirement, and a stored project that
+  still has the old edge
+- **WHEN** its module is asked for
+- **THEN** the project returns with `total` 0, and the result is not an error
