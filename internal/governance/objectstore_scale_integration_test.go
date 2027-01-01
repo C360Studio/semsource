@@ -78,13 +78,13 @@ func TestIntegration_UnboundedPrefixIngestMeasurement(t *testing.T) {
 	t.Cleanup(func() { _ = stopWithin(30*time.Second, source.Stop) })
 
 	// Two figures, because they answer different questions and one of them is
-	// easy to misreport. The source publishes "ready" the moment its seed pass
+	// easy to misreport. The source publishes "idle" the moment its seed pass
 	// returns, so that report times the ingest itself; delivery is confirmed
 	// separately, since the publisher is still draining when the pass ends.
 	// Timing off the delivery report instead would measure the status
 	// reporter's 30-second tick and call it ingest duration.
 	awaitReport(t, reports, 5*time.Minute, func(r sourcestatus.Report) bool {
-		return r.Phase == "ready"
+		return r.Phase == "idle"
 	})
 	ingestElapsed := time.Since(started)
 
