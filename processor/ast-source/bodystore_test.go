@@ -18,6 +18,7 @@ import (
 type fakeStore struct {
 	mu   sync.Mutex
 	data map[string][]byte
+	puts int
 }
 
 func newFakeStore() *fakeStore { return &fakeStore{data: map[string][]byte{}} }
@@ -25,6 +26,7 @@ func newFakeStore() *fakeStore { return &fakeStore{data: map[string][]byte{}} }
 func (f *fakeStore) Put(_ context.Context, key string, data []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.puts++
 	f.data[key] = append([]byte(nil), data...)
 	return nil
 }
@@ -106,6 +108,31 @@ func TestBodiesForResult(t *testing.T) {
 	// The stored blob must be the exact verbatim range [3,5], byte-for-byte.
 	if got := string(store.data[key]); got != want {
 		t.Fatalf("offloaded body = %q; want %q", got, want)
+	}
+}
+
+// A restart is a new component on the store the last one filled: it writes no
+// body again, and the entity still gets its handles (#969).
+//
+// spec: fusion-gateway / Code-lens fusion hydrates verbatim bodies from the content store
+func TestBodiesForResult_RestartDoesNotStoreAgain(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "svc.go"), []byte("package svc\n\nfunc F() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result := &semsourceast.ParseResult{Path: "svc.go", Entities: []*semsourceast.CodeEntity{
+		{ID: "f", Type: semsourceast.TypeFunction, StartLine: 3, EndLine: 3},
+	}}
+	store := newFakeStore()
+	for start := 1; start <= 2; start++ {
+		c := &Component{logger: slog.Default(), bodyStore: store}
+		body := c.bodiesForResult(t.Context(), result, root)["f"]
+		if body.faulted || len(body.triples) != 2 || body.ref == nil || string(store.data[body.ref.Key]) != "func F() {}" {
+			t.Errorf("start %d: body = %+v, want both handles on the stored source", start, body)
+		}
+		if store.puts != 1 {
+			t.Errorf("start %d: %d writes in all, want 1", start, store.puts)
+		}
 	}
 }
 

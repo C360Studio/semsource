@@ -208,7 +208,7 @@ type Component struct {
 	// lifecycleFailing: staleness marking has stopped working.
 	lifecycleFailing degraded.Condition
 
-	// bodyPuts records body keys already written this process. Bodies are
+	// bodyPuts records body keys this process stored or found stored. Bodies are
 	// content-addressed, so a repeat key is byte-identical and its Put is waste.
 	bodyPuts sync.Map
 

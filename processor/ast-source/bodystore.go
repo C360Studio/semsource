@@ -144,7 +144,7 @@ func (c *Component) bodiesForResult(ctx context.Context, result *semsourceast.Pa
 		go func(w bodyWork) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			if err := c.bodyStore.Put(ctx, w.key, []byte(w.body)); err != nil {
+			if err := graph.StoreBody(ctx, c.bodyStore, w.key, []byte(w.body)); err != nil {
 				c.logger.Warn("offload code body failed", "entity", w.entity, "error", err)
 				// Degrade this entity to no body, as before, and keep it
 				// off the reconcile.
@@ -182,13 +182,14 @@ func faultedBodies(result *semsourceast.ParseResult) map[string]codeBody {
 	return out
 }
 
-// bodyPutDone reports whether this key has already been written in this process.
+// bodyPutDone reports whether this process already stored this key, or found it
+// stored.
 func (c *Component) bodyPutDone(key string) bool {
 	_, ok := c.bodyPuts.Load(key)
 	return ok
 }
 
-// markBodyPut records a key as written. The set is bounded by the number of
+// markBodyPut records a key as stored. The set is bounded by the number of
 // DISTINCT bodies in the watched tree (22,772 on OSH Core, ~1.5 MB of keys), and
 // a re-parse of unchanged files hits it rather than growing it.
 func (c *Component) markBodyPut(key string) { c.bodyPuts.Store(key, struct{}{}) }
