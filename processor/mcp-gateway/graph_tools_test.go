@@ -8,7 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// TestGraphSearchRequiresAQuery: argument validation happens before the NATS
+// TestGraphSearchTakesExactlyOneArgument: argument validation happens before the NATS
 // request, so the caller gets a usable message instead of a transport failure.
 // spec: graphrag-access / A project's declared dependencies are listed on request
 func TestGraphSearchTakesExactlyOneArgument(t *testing.T) {
