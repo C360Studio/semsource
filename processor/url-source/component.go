@@ -9,6 +9,7 @@ import (
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/sourceauthority"
 	"github.com/c360studio/semsource/internal/workerjoin"
+	"github.com/c360studio/semsource/source/weburl"
 	"log/slog"
 	"reflect"
 	"sort"
@@ -106,6 +107,9 @@ type Component struct {
 
 	// sent gates reconcile to pages this process knows changed (#336).
 	sent sentContent
+
+	// fetches holds the pages whose latest fetch failed (#452).
+	fetches fetchFailures
 
 	// Background goroutine cancellation
 	cancelFuncs []context.CancelFunc
@@ -230,6 +234,13 @@ func (c *Component) runSeed(ctx context.Context) error {
 	c.publishStatusReport(ctx, "watching")
 	c.reportWhenSettled(ctx)
 
+	c.pollAll(ctx)
+	return nil
+}
+
+// pollAll starts one poll loop per configured page.
+func (c *Component) pollAll(ctx context.Context) {
+	c.handler.OnPoll(c.fetches.record)
 	for _, rawURL := range c.config.URLs {
 		cancel := c.startPolling(ctx, rawURL)
 		if cancel != nil {
@@ -238,8 +249,6 @@ func (c *Component) runSeed(ctx context.Context) error {
 			c.mu.Unlock()
 		}
 	}
-
-	return nil
 }
 
 // ingestAll performs a single ingest pass over every configured URL using
@@ -265,9 +274,10 @@ func (c *Component) ingestAll(ctx context.Context) error {
 			c.logger.Warn("URL ingest failed",
 				"url", rawURL,
 				"error", err)
-			c.ingestErrors.Add(1)
+			c.fetches.record(rawURL, err)
 			continue
 		}
+		c.fetches.record(rawURL, nil)
 
 		for _, state := range states {
 			// A cancelled pass stops at the next entity rather than publishing on.
@@ -482,6 +492,75 @@ func (c *Component) currentPhase() string {
 }
 
 // publishStatusReport sends a status report to the manifest component via NATS core.
+// watchFailed is the status code of pages that cannot be fetched, the producer
+// side of source-manifest's WatchFailed.
+const watchFailed = "WATCH_FAILED"
+
+// fetchFailures holds the latest failure of each page that is failing now.
+type fetchFailures struct {
+	mu     sync.Mutex
+	byPage map[string]*seedsup.Error
+}
+
+// record notes the outcome of one fetch of a page. The raw error stays out of
+// the status surface: it repeats the URL, which can carry a credential.
+func (f *fetchFailures) record(rawURL string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err == nil {
+		delete(f.byPage, rawURL)
+		return
+	}
+	if f.byPage == nil {
+		f.byPage = make(map[string]*seedsup.Error)
+	}
+	f.byPage[rawURL] = &seedsup.Error{
+		Code:      watchFailed,
+		Message:   fmt.Sprintf("%s: %s", weburl.ExtractDomain(rawURL), urlhandler.SafeCause(err)),
+		Timestamp: time.Now().UTC(),
+	}
+}
+
+// count returns how many pages are failing now.
+func (f *fetchFailures) count() int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return int64(len(f.byPage))
+}
+
+// whenAllFail returns the most recent failure while every one of pages is
+// failing, otherwise nil: one dead page must not flag a working source for
+// ever (#452).
+func (f *fetchFailures) whenAllFail(pages []string) *seedsup.Error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var latest *seedsup.Error
+	for _, page := range pages {
+		failure := f.byPage[page]
+		if failure == nil {
+			return nil
+		}
+		if latest == nil || failure.Timestamp.After(latest.Timestamp) {
+			latest = failure
+		}
+	}
+	return latest
+}
+
+// errorCount is the error count both the status report and Health carry. The
+// failing pages in it fall away when they recover.
+func (c *Component) errorCount() int64 {
+	return c.ingestErrors.Load() + c.fetches.count() + c.publisher.Lost()
+}
+
+// lastError reports that no page can be fetched, otherwise the seed's error.
+func (c *Component) lastError() *seedsup.Error {
+	if err := c.fetches.whenAllFail(c.config.URLs); err != nil {
+		return err
+	}
+	return c.seed.LastError()
+}
+
 // buildStatusReport assembles this source's status report. It is pure —
 // no I/O and no phase mutation — so the field wiring, in particular the
 // accepted/delivered/lost delivery figures, is directly assertable.
@@ -503,12 +582,12 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		DeliveredTotal: c.publisher.Published(),
 		LostTotal:      c.publisher.Lost(),
 		SeedLost:       c.seedLoss.LostSince(c.publisher.Lost()),
-		ErrorCount:     c.ingestErrors.Load() + c.publisher.Lost(),
+		ErrorCount:     c.errorCount(),
 		TypeCounts:     c.distinct.TypeCounts(),
 		// Publisher distress: retrying against a refusing transport reports
 		// no drops and no errors while being functionally stalled (#188).
 		Backpressure: c.publisher.InBackpressure(),
-		LastError:    c.seed.LastError(),
+		LastError:    c.lastError(),
 		Timestamp:    time.Now(),
 	}
 }
@@ -660,7 +739,7 @@ func (c *Component) Health() component.HealthStatus {
 	return component.HealthStatus{
 		Healthy:    running,
 		LastCheck:  time.Now(),
-		ErrorCount: int(c.ingestErrors.Load() + c.publisher.Lost()),
+		ErrorCount: int(c.errorCount()),
 		Uptime:     time.Since(startTime),
 		Status:     status,
 	}
