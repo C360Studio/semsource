@@ -349,6 +349,64 @@ describe("SearchPanel", () => {
     },
   );
 
+  const nested: [
+    string,
+    Record<string, unknown>,
+    Record<string, unknown>,
+    string,
+  ][] = [
+    [
+      "relationships left out of a listed result",
+      { nodes: [{ name: "A" }, { name: "B", relations_truncated: true }] },
+      { nodes: [{ name: "A" }, { name: "B", relations_truncated: false }] },
+      "Some relationships of a listed result are not shown.",
+    ],
+    [
+      "impact counts that stopped early",
+      { impact: { nodes: 200, files: 50, truncated: true } },
+      { impact: { nodes: 200, files: 50, truncated: false } },
+      "The impact counts are lower bounds: more symbols and files may be affected.",
+    ],
+    [
+      "dependents on another page",
+      { dependents: { Start: { total: 30, offset: 0, next_offset: 25 } } },
+      { dependents: { Start: { total: 30, offset: 25 } } },
+      "More dependents are on another page: run the tool again with offset set to next_offset.",
+    ],
+    [
+      "mentions that could not be checked",
+      { unlinked_mentions: { "a.md#1": { mentions: [], complete: false } } },
+      { unlinked_mentions: { "a.md#1": { mentions: [], complete: true } } },
+      "Some mentions in a listed passage could not be checked, so they are neither linked nor listed as unlinked.",
+    ],
+    [
+      "a path walk that left entities out",
+      { path: { entities: [], edges: [], truncated: true } },
+      { path: { entities: [], edges: [], truncated: false } },
+      "The path walk left out some entities it found.",
+    ],
+  ];
+  // spec: source-workbench / Truthful evidence presentation
+  it.each(nested)(
+    "explains %s though the reply itself is not truncated",
+    async (_name, limited, whole, text) => {
+      const view = await ask(replying({ truncated: false, ...limited }));
+      const note = await screen.findByRole("note", {
+        name: "Limits of this answer",
+      });
+      expect(
+        within(note)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+      ).toEqual([text]);
+      view.unmount();
+
+      await ask(replying({ truncated: false, ...whole }));
+      await reply();
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    },
+  );
+
   // spec: source-workbench / Truthful evidence presentation
   it("does not blame the index when every match failed to load", async () => {
     await ask(
@@ -527,6 +585,38 @@ describe("SearchPanel", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(screen.queryByText("Late")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  // spec: source-workbench / The search panel runs the agent read tools
+  it("drops a pending run and its late failure when the tool changes", async () => {
+    let fail!: (cause: Error) => void;
+    let signal!: AbortSignal;
+    await ask((_href, _tool, _args, given) => {
+      signal = given;
+      return new Promise((_resolve, reject) => (fail = reject));
+    });
+    await choose("graph_search");
+    expect(signal.aborted).toBe(true);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    fail(new AgentToolError("Could not reach it", true));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  // spec: source-workbench / The search panel runs the agent read tools
+  it("drops a failed run's retry, but not a reply, when the tool changes", async () => {
+    const run = vi
+      .fn<RunTool>()
+      .mockRejectedValueOnce(new AgentToolError("Could not reach it", true))
+      .mockResolvedValueOnce({ text: '{"name":"Kept"}', isError: false });
+    await ask(run);
+    await screen.findByRole("button", { name: "Retry run" });
+    await choose("graph_search");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await submit();
+    expect(await reply()).toHaveTextContent("graph_search");
+    await choose("code_search");
+    expect(await reply()).toHaveTextContent("Kept");
   });
 
   // spec: source-workbench / The search panel runs the agent read tools

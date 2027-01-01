@@ -89,17 +89,53 @@ function deferral(reason: unknown): string {
   return "The answer was withheld, so this reply is not an empty result.";
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Limits set inside a reply that its top-level `truncated` does not count. The
+ * others nested there (a dependents `note`, `hints[].reason`,
+ * `dependency_matches.error`, `retrieval.note`) already say it in words.
+ */
+function nestedCaveats(item: Record<string, unknown>): string[] {
+  const caveats: string[] = [];
+  const entries = (value: unknown) =>
+    (Array.isArray(value)
+      ? value
+      : Object.values(isRecord(value) ? value : {})
+    ).filter(isRecord);
+
+  if (entries(item.nodes).some((node) => node.relations_truncated === true))
+    caveats.push("Some relationships of a listed result are not shown.");
+  if (isRecord(item.impact) && item.impact.truncated === true)
+    caveats.push(
+      "The impact counts are lower bounds: more symbols and files may be affected.",
+    );
+  if (entries(item.dependents).some((page) => "next_offset" in page))
+    caveats.push(
+      "More dependents are on another page: run the tool again with offset set to next_offset.",
+    );
+  if (entries(item.unlinked_mentions).some((list) => list.complete === false))
+    caveats.push(
+      "Some mentions in a listed passage could not be checked, so they are neither linked nor listed as unlinked.",
+    );
+  if (isRecord(item.path) && item.path.truncated === true)
+    caveats.push("The path walk left out some entities it found.");
+  return caveats;
+}
+
 /** Plain sentences for what any tool's reply says it does not cover. */
 export function replyCaveats(reply: unknown): string[] {
-  if (typeof reply !== "object" || reply === null || Array.isArray(reply))
-    return [];
-  const item = reply as Record<string, unknown>;
+  if (!isRecord(reply)) return [];
+  const item = reply;
   const caveats: string[] = [];
   if (item.deferred === true) caveats.push(deferral(item.defer_reason));
   if (item.truncated === true || item.paths_truncated === true)
     caveats.push(
       "The server truncated this reply; what it lists is not complete.",
     );
+  caveats.push(...nestedCaveats(item));
   // A comparison can list every change and still lack bodies.
   const { omitted_bodies: omitted, failed_bodies: failed } = item;
   if (typeof omitted === "number" && omitted > 0)

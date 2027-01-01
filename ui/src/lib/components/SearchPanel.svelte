@@ -169,6 +169,13 @@
     cancelActive();
   }
 
+  // A pending run or its retry belongs to the tool it was started with. A reply
+  // stays: it names its own tool and arguments.
+  function dropRun(): void {
+    cancelActive();
+    problem = null;
+  }
+
   function cancelRun(): void {
     cancelActive();
     toolSelect?.focus();
@@ -252,7 +259,12 @@
       >
         <div class="field">
           <label for="agent-tool">Tool</label>
-          <select id="agent-tool" bind:this={toolSelect} bind:value={toolName}>
+          <select
+            id="agent-tool"
+            bind:this={toolSelect}
+            bind:value={toolName}
+            onchange={dropRun}
+          >
             {#each tools as { name } (name)}
               <option value={name}>{name}</option>
             {/each}
