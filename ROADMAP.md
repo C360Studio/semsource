@@ -128,7 +128,7 @@ ADR-0001 is the one missed (#847).
   dependency-version question (#638), the size of replies (#923, and the cut it
   led to, #935) and OSH's inventory, one entry short (#931). All of it ships in
   [beta.21](#v100-beta21-shorter-replies-and-the-v1-gate). The build measured for #935 met
-  every mark in single runs; #959 regrades the released image.
+  every mark in single runs; the released image has not been graded.
 
 **Which open issues block v1 (owner, 2026-12-10).** An issue blocks when, in
 a normal setup, it makes an answer wrong, stale or silently missing, or breaks
@@ -217,10 +217,12 @@ today:
 - **`source_status` can lag a fetch by 30 seconds.** A git source reports its
   `head_commit` and `last_fetch_at` every 30 seconds, so the graph can already
   answer from a commit that status does not show yet.
-- **A restart on a kept store can answer searches about 30 seconds late**
-  ([#969](https://github.com/C360Studio/semsource/issues/969)). Every document
-  passage is stored again at each start, and the word index can wait on one being
-  written. `embedding.ready` in the status stays false until search is ready.
+- **In beta.21, a restart on a kept store can answer searches about 30 seconds
+  late** ([#969](https://github.com/C360Studio/semsource/issues/969)). It stores
+  every document passage and code body again at each start, and the word index can
+  wait on one being written. `embedding.ready` in the status stays false until
+  search is ready. `main` no longer stores unchanged ones again; the fix ships in
+  the next beta.
 - **The workbench needs an exact image pin**: the tag and digest of the same
   release as the core ([how](README.md#ui-profile--add-the-semsource-workbench)).
   Plain Compose starts whatever `SEMSOURCE_UI_IMAGE` names, `latest` included;
@@ -757,10 +759,10 @@ the workbench's source list.
   [Record](docs/testing/beta21-kept-store/README.md).
 
 **Known limits** (states checked 2027-01-01; all open except #936, whose
-measurement is finished)
+measurement is finished, and #969, fixed after the tag)
 
 - The released image has not been graded, and no gate question was asked on SemEngine
-  beta.3 before the tag; the gate table above is beta.20's. #959 regrades it.
+  beta.3 before the tag; the gate table above is beta.20's.
 - On 12 questions that name no symbol, an agent with SemSource found as much as one
   with a shell (95 and 94 of 101 entries) at 1.76 times the price and 2.14 times
   the bytes, on a build of `main` at Tier 0 before the reply cut (#936).
