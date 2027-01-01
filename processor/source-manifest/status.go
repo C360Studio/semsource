@@ -111,6 +111,7 @@ func (a *statusAggregator) buildStatus(namespace string) *StatusPayload {
 			FilesParsed:       r.FilesParsed,
 			BodiesOffloaded:   r.BodiesOffloaded,
 			BoundariesSkipped: r.BoundariesSkipped,
+			ObjectsSkipped:    r.ObjectsSkipped,
 			IDCollisions:      r.IDCollisions,
 			ErrorCount:        r.ErrorCount,
 			TypeCounts:        r.TypeCounts,
