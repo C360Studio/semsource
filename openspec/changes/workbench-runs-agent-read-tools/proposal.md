@@ -1,6 +1,7 @@
 # The workbench runs every agent read tool and shows the reply as the agent gets it
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:3a6aa22b7334
 
 Track: design (adds Requirements to `source-workbench` and `mcp-gateway-contract`, and changes three). No tool, tool
 argument, stored data, entity ID or setting changes. What agents receive stays byte for byte the same.
