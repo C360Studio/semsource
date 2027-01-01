@@ -135,7 +135,6 @@ const graphResponse = {
         evidence: [{ source: "ast" }],
       },
     ],
-    view_revision: { start: 153, end: 153, coherent: true },
     truncated: false,
   },
   truncated: false,
@@ -675,6 +674,53 @@ test("cancels an in-flight graph request without publishing stale state", async 
   await expect(
     page.getByRole("list", { name: "Graph entities" }),
   ).toBeVisible();
+});
+
+// spec: source-workbench / Capability-gated explicit directed graph projection
+test("@a11y a truncated graph replaces the earlier one and says it may be incomplete", async ({
+  page,
+}) => {
+  await routeWorkbenchBootstrap(page, graphCapabilities());
+  await page.route("**/code-context/context", async (route) => {
+    const { query } = route.request().postDataJSON();
+    await route.fulfill({
+      json:
+        query === "Alpha"
+          ? graphResponse
+          : {
+              ...graphResponse,
+              nodes: [
+                { name: "Gamma", kind: "function", handle: "opaque-gamma" },
+              ],
+              graph: {
+                nodes: [{ handle: "opaque-gamma" }],
+                edges: [],
+                truncated: true,
+              },
+            },
+    });
+  });
+  await page.goto("/");
+  const entities = page
+    .getByRole("list", { name: "Graph entities" })
+    .getByRole("button");
+  await page.getByLabel("Graph query").fill("Alpha");
+  await page.getByRole("button", { name: "Investigate graph" }).click();
+  await expect(entities).toHaveCount(2);
+
+  await page.getByLabel("Graph query").fill("Gamma");
+  await page.getByRole("button", { name: "Investigate graph" }).click();
+  await expect(entities).toHaveText([/^\s*Gamma/]);
+  await expect(entities).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("region", { name: "Selected entity details" }),
+  ).toContainText("Gamma");
+  await expect(
+    page.getByRole("note", { name: "Limits of the graph shown" }),
+  ).toContainText("Some facts, relationships or evidence may be missing.");
+  await expect(page.getByText(/retry/i)).toHaveCount(0);
+  const scan = await new AxeBuilder({ page }).analyze();
+  expect(scan.violations).toEqual([]);
 });
 
 test("falls back to the accessible graph surface when WebGL initialization fails", async ({

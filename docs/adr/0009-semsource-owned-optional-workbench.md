@@ -109,6 +109,10 @@ truncation separate from top-level fusion truncation. Only an untruncated respon
 coherent, nonzero view revision may delete previously displayed nodes or edges. Partial or
 incoherent responses merge supplied updates without treating omissions as deletion.
 
+> **Amended 2026-12-31 (#478):** the two sentences above no longer apply. Each graph reply replaces the displayed graph,
+> truncated or not, because it answers one query; merging mixed the answers of different queries. Fusion contract 2 sends
+> no view revision, so the coherence and staleness rules are gone.
+
 SemSource still does not infer relationships from string shape, manufacture evidence, or build a
 parallel graph substrate. The local WebGL/Sigma renderer, valid miss/not-ready behavior, classified
 errors, stale-revision protection, and ready-graph browser/accessibility/live-route behavior are

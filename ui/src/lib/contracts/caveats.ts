@@ -13,6 +13,11 @@ function unreadCause(reason: string, count: number): string {
 export function answerCaveats(response: FusionResponse): string[] {
   const caveats: string[] = [];
 
+  // Also set when a read failed, so the line names no cause and claims no loss.
+  if (response.graph?.truncated) {
+    caveats.push("Some facts, relationships or evidence may be missing.");
+  }
+
   const unread = response.unhydrated ?? [];
   if (unread.length > 0) {
     const counts = new Map<string, number>();
