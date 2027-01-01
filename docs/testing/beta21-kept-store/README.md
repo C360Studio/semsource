@@ -8,15 +8,24 @@ started on it twice.
 
 | | beta.20 | `main`, first start | `main`, second start |
 | --- | --- | --- | --- |
-| Ready after | 26 s | 10 s | 7 s |
+| Ready after | 26 s | 35 s | 6 s |
 | Entities | 1,037 | 1,039 | 1,039 |
 | Leftover passages, watched source | 0 of 486 | 66 of 486, all stale | 66 of 486, all stale |
 | Leftover passages, `watch: false` source | 0 of 486 | 66 of 486, none stale | 66 of 486, none stale |
 | Leftovers in the 40 rows of one `doc_context` question | 0 | 8, 4 per source | 8, 4 per source |
 
 A leftover is a stored passage whose number is past its document's current passage count. The code answer and its entity
-ID were the same in all three. Neither start of `main` logged an error. The two new entities are the manifest and the
+ID were the same in all three. Neither start of `main` logged an error; for the 35 s see
+[below](#a-slow-first-start). The two new entities are the manifest and the
 dependency of a Gradle script that beta.20 did not read (#845).
+
+## A slow first start
+
+On its first start `main` logged one warning: the word index's read of one passage's text from the object store timed
+out after about 10 s (`read pipe: i/o timeout`). The index read it again 30 s after its start and was then ready. Until
+then the status said `embedding.ready: false`, and the answers afterwards were complete. Of three first starts on
+SemEngine beta.3, one was ready in 10 s, this one took 35 s, and one was stopped while the index stood still at a similar
+point. No second start and neither start on beta.2 logged it. The cause is not known.
 
 ## Inputs
 
@@ -44,11 +53,13 @@ on a timeout, leftovers that are never all marked stale, a failed or empty read 
 
 - *2026-12-31, on SemEngine beta.2* (`main` at `2318894f`), with an earlier script: the same counts, ready in 26, 16 and
   16 s.
-- *2027-01-01, stopped at the first start of `main`.* `doc_context` answered without `nodes`. The script waited for `phase`
-  and `index.ready` only, and the log shows the word index still in its initial build. At Tier 0 that index is
-  `embedding.ready` in the status. The script now waits for it too, and the upgrade note asks users to.
+- *2027-01-01, same binaries, stopped at the first start of `main`.* `doc_context` answered without `nodes`. The script
+  waited for `phase` and `index.ready` only, and the log shows the word index still in its initial build. At Tier 0 that
+  index is `embedding.ready` in the status. The script now waits for it too, and the upgrade note asks users to.
+- *2027-01-01, same binaries, complete:* the same counts, ready in 26, 10 and 7 s. The stub test then showed that
+  unpacking the documents through a pipe could stop the script, so they go through a file, and the recorded run followed.
 
 ## Limits
 
-- One complete run on this code, at Tier 0, on SemSource's own documents.
+- Two complete runs on this code, at Tier 0, on SemSource's own documents.
 - An `s3` source was not part of the run. That it marks leftovers stale with watching off is read from the code.

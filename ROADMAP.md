@@ -371,9 +371,10 @@ the workbench's source list.
   started twice in place. The build predates the changes of #452, #475, #477, #478,
   #925, #954 and #957. SemEngine's own Tier 1 search test scored the same as on
   beta.2. [Record](docs/testing/semengine-beta3/README.md).
-- *A beta.20 store kept in place* (the mini, 2027-01-01, Tier 0, 1,037 entities, one
-  run). A build of `main` on SemEngine beta.3 started on it twice, ready in 10 and 7
-  seconds, with no error logged and the same code answer and entity ID.
+- *A beta.20 store kept in place* (the mini, 2027-01-01, Tier 0, 1,037 entities, two
+  runs). A build of `main` on SemEngine beta.3 started on it twice in each, with no
+  error logged and the same code answer and entity ID. It was ready in 6 to 10
+  seconds, but in 35 on one start, where the word index had to read a passage again.
   [Record](docs/testing/beta21-kept-store/README.md).
 
 **Known limits** (states checked 2027-01-01; all open except #936, whose

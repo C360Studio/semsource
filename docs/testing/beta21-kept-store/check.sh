@@ -14,7 +14,9 @@ running=$(docker ps -q) || { echo "docker ps failed"; exit 3; }
 ! nc -z 127.0.0.1 $http 2>/dev/null || { echo "port $http is in use"; exit 3; }
 R=$(mktemp -d "$here/run.XXXXXX"); echo "files: $R"
 mkdir -p "$R"/w/{watched,frozen,code}
-for d in watched frozen; do git -C "$repo" archive v1.0.0-beta.20 ROADMAP.md docs/spec docs/integration docs/adr | tar -x -C "$R/w/$d"; done
+# Through a file: tar can close a pipe before git has written its padding, which pipefail reports.
+git -C "$repo" archive -o "$R/docs.tar" v1.0.0-beta.20 ROADMAP.md docs/spec docs/integration docs/adr
+for d in watched frozen; do tar -xf "$R/docs.tar" -C "$R/w/$d"; done
 cp -R "$repo/test/setup03a/fixtures/v1/." "$R/w/code/"
 printf "apply from: 'common.gradle'\n" >"$R/w/code/build.gradle"
 printf "subprojects {\n  dependencies {\n    testImplementation 'xmlunit:xmlunit:1.6'\n  }\n}\n" >"$R/w/code/common.gradle"
