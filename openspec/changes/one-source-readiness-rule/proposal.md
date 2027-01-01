@@ -1,6 +1,7 @@
 # One rule for source readiness on status, capabilities and health
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:e26b3fa17a3c
 
 Track: design (adds two `ingestion-readiness` Requirements and modifies one in `source-workbench`; no gate file).
 
