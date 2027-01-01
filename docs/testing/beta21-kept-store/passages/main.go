@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -47,8 +48,18 @@ func main() {
 	var passages []passage
 	types := map[string]int{}
 	total := 0
-	for e := range w.Updates() {
-		if e == nil {
+	for {
+		var e jetstream.KeyValueEntry
+		open := true
+		select {
+		case e, open = <-w.Updates():
+		case <-ctx.Done():
+			must(ctx.Err())
+		}
+		if !open {
+			must(errors.New("the watch closed before every entity was read"))
+		}
+		if e == nil { // every stored entity has been read
 			break
 		}
 		var s gtypes.EntityState

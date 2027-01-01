@@ -32,8 +32,22 @@ dependency of a Gradle script that beta.20 did not read (#845).
 [`check.sh`](check.sh) works in its own folder, so copy it to a scratch folder that holds three binaries:
 `semsource-beta20`, `semsource-main`, and `passages`, built with
 `go build -tags qualification -o passages ./docs/testing/beta21-kept-store/passages`. Then run `check.sh <repo root>`. It
-stops under 11 GiB of free disk or when any container runs, and removes the container and volume it made.
-[`console.txt`](console.txt) is the output of this run.
+stops under 11 GiB of free disk or when any container runs, writes to a new `run.XXXXXX` folder, and removes only the
+container it created, by ID, with that container's anonymous volume.
+
+## The script changed after the run
+
+[`console.txt`](console.txt) is the output of the recorded run, made with an earlier `check.sh` and `passages`. That
+script used fixed container, volume and folder names and removed them whoever had made them; no container or volume
+existed when it ran. It could also exit 0 when the leftovers were never all marked stale or the code answers differed,
+and `passages` could print partial counts if its read was cut short. The console shows that the first two did not happen:
+all 66 are stale, and the "same code answer" line is there. The third leaves no line of its own; the counts are complete
+by their agreement, 486 passages per source in all three starts.
+
+The committed script fails in each of those cases. [`check-test.sh`](check-test.sh) shows it with stubs: a failed
+`docker ps`, create, start or removal, a timeout, a failed read, unmarked leftovers and a changed answer each exit
+non-zero, a healthy run exits 0, an existing file stays, and nothing but the created container is removed. The committed
+script has not been run against a real stack, and the change to `passages` has only been compiled.
 
 ## Limits
 

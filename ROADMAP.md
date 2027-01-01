@@ -315,8 +315,8 @@ the workbench's source list.
 - **The workbench says when an answer is incomplete** (#477). Agents already got
   these limits; the page dropped them, so a partial answer could read as a plain
   miss. Search and graph now list them beside the answer: matches that could not be
-  read, damaged entities skipped, text the word index lacks, terms the word search
-  left out, and when only one kind of search contributed. A note is not always a
+  read, damaged entities skipped, text the word index lacks, entities left out for
+  containing excluded terms, and when only one kind of search contributed. A note is not always a
   fault: missing text is normal while indexing. After a truncated graph reply,
   items kept from an earlier query carry only the latest note (#478).
 - **Every external image in the shipped Compose files is pinned by digest** (#471).
