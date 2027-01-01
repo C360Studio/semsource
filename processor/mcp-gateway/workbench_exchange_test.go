@@ -101,7 +101,7 @@ func (r exchangeRecorder) send(name, method, session, body string) string {
 func (r exchangeRecorder) call(name, session, tool, arguments string) {
 	r.t.Helper()
 	r.send(name, http.MethodPost, session, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"`+tool+
-		`","arguments":`+arguments+`}}`)
+		`","arguments":`+arguments+`,"_meta":{"`+fullIDsKey+`":true}}}`)
 }
 
 // recordWorkbenchExchanges holds the conversations the workbench's client has

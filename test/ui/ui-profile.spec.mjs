@@ -615,3 +615,42 @@ test("workbench runs each agent read tool and shows the agent's own reply", asyn
     });
   }
 });
+
+// A result of each kind opens through Caddy in the real graph view (#925).
+// spec: source-workbench / A result opens in the graph view
+test("workbench opens a code result and a passage in the graph view", async ({
+  page,
+  request,
+}) => {
+  await pollCapabilities(request);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  for (const [name, query, segment] of [
+    ["code_search", "UiProfileFixtureAlpha", ".golang.function."],
+    ["doc_context", "optional workbench readiness", ".web.chunk."],
+  ]) {
+    await page.getByLabel("Tool", { exact: true }).selectOption(name);
+    await page.locator("#argument-query").fill(query);
+    await expect(async () => {
+      await page.getByRole("button", { name: "Run tool" }).click();
+      await expect(page.getByRole("article", { name: "Tool reply" })).toContainText(name);
+      const answered = page.waitForResponse(
+        (response) => /-context\/context$/.test(response.url()),
+        { timeout: 10_000 },
+      );
+      await page.getByRole("button", { name: /^Open in graph/ }).first().click();
+      const graphInput = page.getByLabel("Graph query");
+      await expect(graphInput).toBeFocused();
+      const id = await graphInput.inputValue();
+      expect(id).toContain(segment);
+      // The real backend draws the opened entity alone, and it is selected.
+      const { graph, nodes } = await (await answered).json();
+      expect(graph.nodes.map(({ handle }) => handle)).toEqual([id]);
+      await expect(
+        page.getByRole("list", { name: "Graph entities" }).locator('[aria-pressed="true"]'),
+      ).toContainText(nodes[0].name);
+    }, `${name}: its first result opens as a graph`).toPass({
+      timeout: seededReadTimeoutMs,
+      intervals: [pollIntervalMs],
+    });
+  }
+});

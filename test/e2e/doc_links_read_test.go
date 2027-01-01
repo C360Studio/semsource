@@ -33,6 +33,11 @@ type fusionNode struct {
 	Relations map[string][]fusionRef `json:"relations"`
 }
 
+type graphEdge struct {
+	Source string `json:"source"`
+	Target string `json:"target"`
+}
+
 type fusionReply struct {
 	Nodes      []fusionNode `json:"nodes"`
 	Dependents map[string]struct {
@@ -45,6 +50,17 @@ type fusionReply struct {
 		Mentions []string `json:"mentions"`
 		Complete bool     `json:"complete"`
 	} `json:"unlinked_mentions"`
+	Graph *struct {
+		Nodes []struct {
+			Handle string `json:"handle"`
+			Facts  []struct {
+				Predicate string `json:"predicate"`
+				Value     any    `json:"value"`
+			} `json:"facts"`
+		} `json:"nodes"`
+		Edges     []graphEdge `json:"edges"`
+		Truncated bool        `json:"truncated"`
+	} `json:"graph"`
 }
 
 // TestE2E_DocCodeLinksReadBothWays runs the binary on a module whose guide
