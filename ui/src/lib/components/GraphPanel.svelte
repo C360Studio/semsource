@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Capability } from "$lib/contracts/capabilities";
+  import { answerCaveats } from "$lib/contracts/caveats";
   import { queryGraph, type GraphQuery } from "$lib/api/graph";
   import { FusionSearchError, isSameOriginRelativeHref } from "$lib/api/search";
   import {
@@ -9,6 +10,7 @@
   } from "$lib/graph/model";
   import { groupEntities } from "$lib/graph/drilldown";
   import type { GraphRendererFactory } from "$lib/graph/renderer";
+  import AnswerCaveats from "./AnswerCaveats.svelte";
   import GraphView from "./GraphView.svelte";
 
   const defaultQuery: GraphQuery = (href, query, errorContract, signal) =>
@@ -42,6 +44,10 @@
   let selectedHandle = $state<string | null>(null);
   let focusedHandles = $state<string[]>([]);
   let queryNotice = $state<string | null>(null);
+  // The graph can outlive later queries that miss, defer or fail, so its
+  // caveats are kept apart from those of the last query's notice.
+  let graphCaveats = $state<string[]>([]);
+  let noticeCaveats = $state<string[]>([]);
   // The query behind the currently displayed result (drives queried-symbol
   // selection) and the query behind the last failed attempt (drives Retry —
   // D5), tracked separately from the live `input` so neither is at the mercy
@@ -86,6 +92,8 @@
     error = null;
     erroredQuery = null;
     queryNotice = null;
+    noticeCaveats = [];
+    graphCaveats = [];
     result = { graph: emptyGraph(), mode: "complete" };
     resultQuery = "";
     selectedHandle = null;
@@ -102,6 +110,7 @@
     error = null;
     erroredQuery = null;
     queryNotice = null;
+    noticeCaveats = [];
     if (!graphQuery || !usable || !capability?.href) return;
     const request = new AbortController();
     controller = request;
@@ -119,7 +128,16 @@
         const reason = response.defer_reason
           ? `: ${response.defer_reason.replaceAll("_", " ")}`
           : "";
-        queryNotice = `Last graph query was deferred${reason}. Existing graph state was retained. Retry when the index is ready.`;
+        const advice =
+          response.defer_reason === "index_not_ready"
+            ? " Retry when the index is ready."
+            : "";
+        const cause =
+          response.defer_reason === "all_seeds_unhydrated"
+            ? " Matches were found but none could be read."
+            : "";
+        queryNotice = `Last graph query was deferred${reason}.${cause} Existing graph state was retained.${advice}`;
+        noticeCaveats = answerCaveats(response);
         return;
       }
       if (!response.graph) {
@@ -129,9 +147,11 @@
         queryNotice = suggestions.length
           ? `No governed graph entities matched. Suggested queries: ${suggestions.join(", ")}.`
           : "No governed graph entities matched this query.";
+        noticeCaveats = answerCaveats(response);
         return;
       }
       result = syncGraph(result.graph, response.graph, response.nodes);
+      graphCaveats = answerCaveats(response);
       resultQuery = graphQuery;
       focusedHandles = response.graph.nodes.map((node) => node.handle);
       if (
@@ -243,6 +263,10 @@
       {#if queryNotice}<p class="truth-state" role="status">
           {queryNotice}
         </p>{/if}
+      <AnswerCaveats
+        title="Limits of the last query's answer"
+        caveats={noticeCaveats}
+      />
       {#if error}<div class="truth-state error" role="alert">
           <strong>Graph query failed</strong>
           <p>{error.message}</p>
@@ -259,6 +283,7 @@
           complete coherent revision.
         </p>
       {/if}
+      <AnswerCaveats title="Limits of the graph shown" caveats={graphCaveats} />
     </div>
     {#if queryNotice || result.graph.nodes.length > 0}
       <p class="result-note">

@@ -2,7 +2,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Capability } from "$lib/contracts/capabilities";
-import type { FusionResponse } from "$lib/contracts/fusion";
+import {
+  parseFusionResponse,
+  type FusionResponse,
+} from "$lib/contracts/fusion";
 import { FusionSearchError } from "$lib/api/search";
 import SearchPanel from "./SearchPanel.svelte";
 
@@ -441,5 +444,145 @@ describe("SearchPanel", () => {
     expect(clearIntervalSpy).toHaveBeenCalled();
     clearIntervalSpy.mockRestore();
     vi.useRealTimers();
+  });
+
+  async function searchFor(reply: Record<string, unknown>): Promise<void> {
+    // Parsed from the wire shape, so a field the parser drops fails here too.
+    const search = vi.fn().mockResolvedValue(
+      parseFusionResponse({
+        contract_version: "2",
+        provenance: "lexical",
+        truncated: false,
+        ...reply,
+      }),
+    );
+    render(SearchPanel, { capability: ready, errorContract: "1", search });
+    await userEvent.type(screen.getByLabelText(/search code/i), "retry logic");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+  }
+
+  const miss = { misses: [{ query: "retry logic" }] };
+  const hit = { nodes: [{ name: "Retry" }] };
+
+  // spec: source-workbench / Truthful evidence presentation
+  it.each([
+    [
+      "a miss with text that was not indexed",
+      { ...miss, bodies_not_indexed: 3 },
+      "The word index lacked the full text of 3 entities. A word search could miss matches in that text.",
+    ],
+    [
+      "a miss with excluded terms",
+      { ...miss, excluded: ["legacy", "old api"] },
+      "The word search left out entities containing any of these terms: “legacy”, “old api”.",
+    ],
+    [
+      "a miss with damaged entities",
+      { ...miss, damaged_entities: 1 },
+      "One graph read skipped 1 damaged entity. Some results, links or suggestions may be missing.",
+    ],
+    [
+      "results with matches that failed to load",
+      {
+        ...hit,
+        unhydrated: [
+          { handle: "opaque-1", reason: "not_found" },
+          { handle: "opaque-2", reason: "error" },
+          { handle: "opaque-3", reason: "error" },
+        ],
+      },
+      "3 matches could not be read and are not shown (1 not found, 2 read errors).",
+    ],
+    [
+      "results after a merge that failed",
+      {
+        ...hit,
+        merge: {
+          honoured: false,
+          detail: "merged",
+          reason: "request to graph.embedding.query.similar: timeout",
+          code: "internal",
+        },
+      },
+      "Only the word search contributed to finding matches. Reason: request to graph.embedding.query.similar: timeout (code: internal).",
+    ],
+    [
+      "a miss after a merge that failed without a code",
+      { ...miss, merge: { honoured: false, reason: "no reply in time" } },
+      "Only the word search contributed to finding matches. Reason: no reply in time.",
+    ],
+    [
+      "results after a merge that failed without a reason",
+      { ...hit, merge: { honoured: false, code: "internal" } },
+      "Only the word search contributed to finding matches (code: internal).",
+    ],
+    [
+      "results without the word search",
+      { ...hit, merge: { honoured: true, detail: "index_not_ready" } },
+      "The word index was not ready. Only search by meaning contributed to finding matches.",
+    ],
+  ])("says what is missing beside %s", async (_name, reply, caveat) => {
+    await searchFor(reply);
+    const note = await screen.findByRole("note", {
+      name: "Limits of this answer",
+    });
+    expect(note).toHaveTextContent(caveat);
+    expect(note).not.toHaveTextContent(/opaque/);
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
+  it.each([
+    ["no merge", {}],
+    ["a full merge", { merge: { honoured: true, detail: "merged" } }],
+    [
+      "empty counts and lists",
+      {
+        unhydrated: [],
+        damaged_entities: 0,
+        bodies_not_indexed: 0,
+        excluded: [],
+      },
+    ],
+  ])("shows no caveat for %s", async (_name, reply) => {
+    await searchFor({ ...hit, ...reply });
+    await screen.findByRole("article", { name: /result detail/i });
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
+  it("does not blame the index when every match failed to load", async () => {
+    await searchFor({
+      deferred: true,
+      defer_reason: "all_seeds_unhydrated",
+      unhydrated: [{ handle: "opaque-1", reason: "error" }],
+    });
+    expect(
+      await screen.findByText(/matches were found but none could be read/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/ready index/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "1 match could not be read and is not shown (1 read error).",
+    );
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
+  it("names no cause for a deferral reason it does not know", async () => {
+    await searchFor({ deferred: true, defer_reason: "shard_moving" });
+    expect(
+      await screen.findByText(/code search withheld its answer/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/shard moving/i)).toBeInTheDocument();
+    expect(screen.queryByText(/ready index/i)).not.toBeInTheDocument();
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
+  it.each([
+    ["error", "The body could not be read."],
+    ["not_found", "This lookup did not find the body."],
+  ])("says why a body is missing (%s)", async (body_reason, text) => {
+    await searchFor({ nodes: [{ name: "Retry", body_reason }] });
+    expect(
+      await screen.findByRole("article", { name: /result detail/i }),
+    ).toHaveTextContent(text);
   });
 });
