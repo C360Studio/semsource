@@ -2,6 +2,7 @@ package urlhandler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -16,6 +17,24 @@ const (
 	defaultMaxContentSize = 10 * 1024 * 1024 // 10 MiB
 	defaultTimeout        = 30 * time.Second
 )
+
+// statusError is a response whose HTTP status is neither 200 nor 304.
+type statusError int
+
+func (e statusError) Error() string {
+	return fmt.Sprintf("safefetcher: HTTP %d: %s", int(e), http.StatusText(int(e)))
+}
+
+// SafeCause describes a failed fetch in text that is safe for status surfaces:
+// the HTTP status, or one fixed sentence. The error itself is not: an HTTP
+// client error repeats the URL, which can carry a credential.
+func SafeCause(err error) string {
+	var status statusError
+	if errors.As(err, &status) {
+		return fmt.Sprintf("HTTP %d", int(status))
+	}
+	return "the page could not be fetched"
+}
 
 // FetchResult holds the result of a successful HTTP fetch.
 type FetchResult struct {
@@ -105,7 +124,7 @@ func (f *SafeFetcher) Fetch(ctx context.Context, rawURL, etag string) (*FetchRes
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("safefetcher: HTTP %d: %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+		return nil, statusError(resp.StatusCode)
 	}
 
 	lr := io.LimitReader(resp.Body, f.maxContentSize+1)

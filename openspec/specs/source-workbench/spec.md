@@ -56,19 +56,7 @@ than the only or primary project explanation.
 
 ### Requirement: SemSource workbench capability contract
 
-SemSource SHALL expose a versioned workbench capability response through its headless HTTP surface.
-The response SHALL identify the SemSource product and project, report authoritative source/graph
-readiness, enumerate available query surfaces, distinguish supported and unavailable actions with a
-machine-readable reason, and state whether materialized project views are available. Additive fields
-SHALL preserve compatibility within the declared response version.
-
-The version-1 document SHALL be served by `GET /source-manifest/capabilities`. It SHALL use maps keyed
-by stable query and action capability IDs. Availability SHALL be `ready` when a verified route exists
-and its named readiness dependencies are ready, `not_ready` when the route exists but a dependency is
-building, degraded, or unavailable, and `unsupported` for a known contract that is not implemented.
-Unknown fields and map keys SHALL be additive-compatible within version 1. The project key SHALL be
-the configured deployment namespace with `identity_kind: deployment_namespace`; it SHALL NOT be
-represented as or interpreted as a six-part graph entity ID.
+SemSource SHALL serve a version-1 capability document at `GET /source-manifest/capabilities` with the product and project, authoritative source and graph readiness, and maps of query and action entries by stable ID. An entry SHALL be `ready` when its route exists and named dependencies are ready, `not_ready` when one is not, and `unsupported` when not implemented; the last two SHALL carry a machine-readable reason. Unknown fields and map keys SHALL be additive-compatible within version 1.
 
 #### Scenario: Headless client reads capabilities
 
@@ -96,11 +84,22 @@ represented as or interpreted as a six-part graph entity ID.
 
 #### Scenario: An all-reported source is errored
 
-- **GIVEN** aggregate source phase is `ready` but a reported source is errored, has a nonzero error
-  count, or carries a last error
+- **GIVEN** every source has reported and one is errored, so the aggregate source phase is `degraded`
 - **WHEN** a client requests workbench capabilities
 - **THEN** source and overall readiness are not ready
 - **AND** the response carries a sanitized retryable reason without the source error detail
+
+#### Scenario: The source list does not wait for the sources
+
+- **GIVEN** the aggregate source phase is `seeding` or `degraded`
+- **WHEN** a client requests workbench capabilities
+- **THEN** `source_inventory` is `ready` and names no readiness dependency, and its route returns the configured sources
+
+#### Scenario: The project key is not an entity ID
+
+- **WHEN** a client requests workbench capabilities
+- **THEN** the project key SHALL be the configured deployment namespace with `identity_kind: deployment_namespace`
+- **AND** the key SHALL NOT be represented as or interpreted as a six-part graph entity ID
 
 #### Scenario: Optional action is not implemented
 
@@ -331,3 +330,4 @@ knowledge, not noise.
 - **WHEN** a drill-down query resolves the queried symbol
 - **THEN** that entity is selected by default and unresolved endpoints are grouped below the
   resolved entities
+
