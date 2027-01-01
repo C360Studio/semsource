@@ -1,7 +1,11 @@
 import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { parseFusionResponse } from "$lib/contracts/fusion";
+import type { GraphQuery } from "$lib/api/graph";
+import {
+  parseFusionResponse,
+  type FusionResponse,
+} from "$lib/contracts/fusion";
 import { FusionSearchError } from "$lib/api/search";
 import type {
   GraphRendererFactory,
@@ -119,17 +123,139 @@ describe("GraphPanel", () => {
     );
   });
 
-  it("retains prior items and visibly asks for retry on a partial revision", async () => {
-    const exact = parseFusionResponse(completeGraphResponse);
-    const partialValue = structuredClone(completeGraphResponse);
-    partialValue.nodes = [partialValue.nodes[0]];
-    partialValue.graph.nodes = [partialValue.graph.nodes[0]];
-    partialValue.graph.edges = [];
-    partialValue.graph.view_revision = { start: 41, end: 42, coherent: false };
+  // spec: source-workbench / Capability-gated explicit directed graph projection
+  it("replaces the graph and selection on each graph reply and keeps them otherwise", async () => {
+    const answer = {
+      contract_version: "2",
+      provenance: "deterministic",
+      truncated: false,
+    };
+    // Holds Beta, which the user has selected, and names Alpha without details.
+    const gamma = parseFusionResponse({
+      ...answer,
+      nodes: [
+        { name: "Beta", kind: "function", handle: "handle-b" },
+        { name: "Gamma", kind: "function", handle: "handle-g" },
+      ],
+      graph: {
+        nodes: [{ handle: "handle-b" }, { handle: "handle-g" }],
+        edges: [
+          {
+            id: "handle-g|calls|handle-a",
+            source: "handle-g",
+            target: "handle-a",
+            predicate: "calls",
+            direction: "outgoing",
+          },
+        ],
+        truncated: true,
+      },
+    });
+    const alpha = parseFusionResponse(completeGraphResponse);
     const query = vi
       .fn()
-      .mockResolvedValueOnce(exact)
-      .mockResolvedValueOnce(parseFusionResponse(partialValue));
+      .mockResolvedValueOnce(alpha)
+      .mockResolvedValueOnce(gamma)
+      .mockResolvedValueOnce(
+        parseFusionResponse({ ...answer, misses: [{ query: "Nope" }] }),
+      )
+      .mockResolvedValueOnce(
+        parseFusionResponse({
+          ...answer,
+          deferred: true,
+          defer_reason: "index_not_ready",
+        }),
+      )
+      .mockRejectedValueOnce(new FusionSearchError("Broken", "bad", false))
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValueOnce(alpha);
+    const renderers: FakeRenderer[] = [];
+    render(GraphPanel, {
+      capability: ready,
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory(renderers),
+    });
+    const ask = async (text: string) => {
+      const box = screen.getByRole("searchbox", { name: /graph query/i });
+      await userEvent.clear(box);
+      await userEvent.type(box, `${text}{Enter}`);
+    };
+    const entity = (name: RegExp) => screen.findByRole("button", { name });
+    const shown = () => {
+      const buttons = within(
+        screen.getByRole("list", { name: /graph entities/i }),
+      ).getAllByRole("button");
+      const name = (button: HTMLElement) =>
+        button.querySelector("strong")?.textContent;
+      return {
+        entities: buttons.map(name),
+        selected: buttons
+          .filter((button) => button.getAttribute("aria-pressed") === "true")
+          .map(name),
+        limits: screen.queryByRole("note", {
+          name: "Limits of the graph shown",
+        })?.textContent,
+      };
+    };
+
+    await ask("Alpha");
+    await userEvent.click(await entity(/^Beta/));
+    expect(shown().selected).toEqual(["Beta"]);
+    await vi.waitFor(() => expect(renderers).toHaveLength(1));
+
+    await ask("Gamma");
+    await entity(/^Gamma/);
+    const gammaShown = {
+      entities: ["Gamma", "Beta", "Unresolved: handle-a"],
+      selected: ["Gamma"],
+      limits: expect.stringContaining(
+        "Some facts, relationships or evidence may be missing.",
+      ),
+    };
+    expect(shown()).toEqual(gammaShown);
+    expect(document.body).not.toHaveTextContent(/retry|retained/i);
+    const drawn = renderers[0]?.setGraph.mock.calls.at(-1)?.[0];
+    expect(drawn?.nodes.map((node) => node.handle)).toEqual([
+      "handle-a",
+      "handle-b",
+      "handle-g",
+    ]);
+    expect(drawn?.edges.map((edge) => edge.id)).toEqual([
+      "handle-g|calls|handle-a",
+    ]);
+    expect(
+      screen.getByRole("region", { name: /selected entity details/i }),
+    ).toHaveTextContent("handle-g → handle-a");
+
+    await ask("Nope");
+    await screen.findByText(/no governed graph entities matched/i);
+    expect(shown()).toEqual(gammaShown);
+    await ask("Later");
+    await screen.findByText(/last graph query was deferred/i);
+    expect(shown()).toEqual(gammaShown);
+    await ask("Broken");
+    await screen.findByRole("alert");
+    expect(shown()).toEqual(gammaShown);
+    await ask("Slow");
+    await userEvent.click(await entity(/^Cancel$/));
+    expect(shown()).toEqual(gammaShown);
+
+    await ask("Alpha");
+    await entity(/^Alpha/);
+    expect(shown()).toEqual({
+      entities: ["Alpha", "Beta", "Unresolved: missing-handle"],
+      selected: ["Alpha"],
+      limits: undefined,
+    });
+  });
+
+  // spec: source-workbench / Capability-gated explicit directed graph projection
+  it("resets the selection when the same query is run again", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValue(parseFusionResponse(completeGraphResponse));
     render(GraphPanel, {
       capability: ready,
       errorContract: "1",
@@ -138,19 +264,36 @@ describe("GraphPanel", () => {
       rendererFactory: rendererFactory([]),
     });
     await submitGraph();
-    await screen.findByRole("list", { name: /graph entities/i });
+    await userEvent.click(await screen.findByRole("button", { name: /^Beta/ }));
+    expect(query).toHaveBeenCalledOnce();
     await userEvent.click(
       screen.getByRole("button", { name: /investigate graph/i }),
     );
-    expect(
-      await screen.findByRole("status", { name: /partial graph projection/i }),
-    ).toHaveTextContent(/retained.*retry/i);
-    expect(
-      within(screen.getByRole("list", { name: /graph entities/i })).getByRole(
-        "button",
-        { name: /^Beta/ },
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Alpha/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
       ),
-    ).toBeInTheDocument();
+    );
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  // spec: source-workbench / Capability-gated explicit directed graph projection
+  it("does not call the graph truncated when only the top-level flag is set", async () => {
+    render(GraphPanel, {
+      capability: ready,
+      errorContract: "1",
+      graphContract: "1",
+      query: vi
+        .fn()
+        .mockResolvedValue(
+          parseFusionResponse({ ...completeGraphResponse, truncated: true }),
+        ),
+      rendererFactory: rendererFactory([]),
+    });
+    await submitGraph();
+    await screen.findByRole("list", { name: /graph entities/i });
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
   it("preserves a retryable classified graph error and retries", async () => {
@@ -218,6 +361,45 @@ describe("GraphPanel", () => {
     expect(
       await screen.findByRole("list", { name: /graph entities/i }),
     ).toBeInTheDocument();
+  });
+
+  // spec: source-workbench / Readiness display refreshes
+  it("keeps the graph and disables submit and retry while not ready", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(parseFusionResponse(completeGraphResponse))
+      .mockRejectedValueOnce(new FusionSearchError("Try later", "busy", true));
+    const props = {
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory([]),
+    };
+    const view = render(GraphPanel, { capability: ready, ...props });
+    await submitGraph();
+    await screen.findByRole("list", { name: /graph entities/i });
+    await userEvent.click(
+      screen.getByRole("button", { name: /investigate graph/i }),
+    );
+    const retry = await screen.findByRole("button", {
+      name: /retry graph query/i,
+    });
+    await view.rerender({
+      capability: { ...ready, availability: "not_ready" },
+      ...props,
+    });
+    expect(
+      screen.getByRole("list", { name: /graph entities/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Query results. Readiness checks do not refresh these results.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /investigate graph/i }),
+    ).toBeDisabled();
+    expect(retry).toBeDisabled();
   });
 
   it("does not offer retry for a nonretryable classified graph error", async () => {
@@ -302,6 +484,7 @@ describe("GraphPanel", () => {
     },
   );
 
+  // spec: source-workbench / Readiness display refreshes
   it.each([
     [
       {
@@ -312,7 +495,7 @@ describe("GraphPanel", () => {
         nodes: [],
         truncated: false,
       },
-      /index is index not ready.*retained.*retry/i,
+      /last graph query was deferred: index not ready.*retained.*retry/i,
     ],
     [
       {
@@ -327,15 +510,28 @@ describe("GraphPanel", () => {
   ])(
     "renders a valid no-graph fusion envelope truthfully",
     async (value, message) => {
-      render(GraphPanel, {
-        capability: ready,
+      const props = {
         errorContract: "1",
         graphContract: "1",
         query: vi.fn().mockResolvedValue(parseFusionResponse(value)),
         rendererFactory: rendererFactory([]),
-      });
+      };
+      const view = render(GraphPanel, { capability: ready, ...props });
       await submitGraph();
       expect(await screen.findByRole("status")).toHaveTextContent(message);
+      for (const availability of ["not_ready", "ready"] as const) {
+        await view.rerender({
+          capability: { ...ready, availability },
+          ...props,
+        });
+        expect(screen.getByRole("status")).toHaveTextContent(message);
+        expect(
+          screen.getByText(
+            "Query results. Readiness checks do not refresh these results.",
+          ),
+        ).toBeInTheDocument();
+      }
+      expect(props.query).toHaveBeenCalledOnce();
       expect(
         screen.queryByRole("list", { name: /graph entities/i }),
       ).not.toBeInTheDocument();
@@ -466,6 +662,7 @@ describe("GraphPanel", () => {
     expect(buttons[3]).toHaveAttribute("aria-pressed", "false");
   });
 
+  // spec: source-workbench / Drill-down presents resolved knowledge first
   it("never auto-selects an unresolved endpoint when no resolved node is present", async () => {
     const value = {
       contract_version: "2",
@@ -482,7 +679,6 @@ describe("GraphPanel", () => {
             direction: "outgoing",
           },
         ],
-        view_revision: { start: 1, end: 1, coherent: true },
         truncated: false,
       },
       truncated: false,
@@ -528,9 +724,10 @@ describe("GraphPanel", () => {
     ).toBeInTheDocument();
   });
 
-  it("refreshes the renderer for revision changes and kills it on unmount", async () => {
+  // spec: source-workbench / Truthful evidence presentation
+  it("refreshes the renderer when stable entities get new evidence and kills it on unmount", async () => {
     const secondValue = structuredClone(completeGraphResponse);
-    secondValue.graph.view_revision = { start: 42, end: 42, coherent: true };
+    secondValue.graph.edges[0].evidence = [{ source: "ast", confidence: 0.4 }];
     const query = vi
       .fn()
       .mockResolvedValueOnce(parseFusionResponse(completeGraphResponse))
@@ -551,7 +748,244 @@ describe("GraphPanel", () => {
     await vi.waitFor(() =>
       expect(renderers[0]?.setGraph).toHaveBeenCalledTimes(2),
     );
+    expect(
+      screen.getByRole("region", { name: /selected entity details/i }),
+    ).toHaveTextContent("Confidence 0.4");
     view.unmount();
     expect(renderers[0]?.kill).toHaveBeenCalledOnce();
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
+  it("keeps each caveat with its own answer", async () => {
+    const reply = {
+      contract_version: "2",
+      provenance: "deterministic",
+      truncated: false,
+    };
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(
+        parseFusionResponse({
+          ...completeGraphResponse,
+          unhydrated: [{ handle: "opaque-1", reason: "error" }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        parseFusionResponse({
+          ...reply,
+          misses: [{ query: "Alpha" }],
+          bodies_not_indexed: 3,
+        }),
+      )
+      .mockRejectedValueOnce(new FusionSearchError("Try later", "busy", true))
+      .mockResolvedValueOnce(parseFusionResponse(completeGraphResponse));
+    render(GraphPanel, {
+      capability: ready,
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory([]),
+    });
+    const graphCaveat = { name: "Limits of the graph shown" };
+    const queryCaveat = { name: "Limits of the last query's answer" };
+    const investigate = () =>
+      userEvent.click(
+        screen.getByRole("button", { name: /investigate graph/i }),
+      );
+
+    await submitGraph();
+    expect(await screen.findByRole("note", graphCaveat)).toHaveTextContent(
+      "1 match could not be read and is not shown (1 read error).",
+    );
+    expect(screen.queryByRole("note", queryCaveat)).not.toBeInTheDocument();
+
+    await investigate();
+    const missed = await screen.findByRole("note", queryCaveat);
+    expect(missed).toHaveTextContent(
+      "The word index lacked the full text of 3 entities. A word search could miss matches in that text.",
+    );
+    expect(missed).not.toHaveTextContent("could not be read");
+    expect(screen.getByRole("note", graphCaveat)).toHaveTextContent(
+      "1 match could not be read and is not shown (1 read error).",
+    );
+
+    // A failed query is no answer: it drops the miss and leaves the graph.
+    await investigate();
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("note", queryCaveat)).not.toBeInTheDocument();
+    expect(screen.getByRole("note", graphCaveat)).toBeInTheDocument();
+
+    await investigate();
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("note")).not.toBeInTheDocument(),
+    );
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
+  it("drops both caveats with the graph when the contract changes", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(
+        parseFusionResponse({
+          ...completeGraphResponse,
+          unhydrated: [{ handle: "opaque-1", reason: "error" }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        parseFusionResponse({
+          contract_version: "2",
+          provenance: "deterministic",
+          truncated: false,
+          misses: [{ query: "Alpha" }],
+          bodies_not_indexed: 3,
+        }),
+      );
+    const props = {
+      capability: ready,
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory([]),
+    };
+    const view = render(GraphPanel, props);
+    await submitGraph();
+    await screen.findByRole("note");
+    await userEvent.click(
+      screen.getByRole("button", { name: /investigate graph/i }),
+    );
+    await vi.waitFor(() => expect(screen.getAllByRole("note")).toHaveLength(2));
+
+    await view.rerender({ ...props, errorContract: "2" });
+    expect(
+      screen.getByRole("button", { name: /investigate graph/i }),
+    ).toBeEnabled();
+    expect(screen.queryAllByRole("note")).toEqual([]);
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
+  it("does not blame the index when every match failed to load", async () => {
+    render(GraphPanel, {
+      capability: ready,
+      errorContract: "1",
+      graphContract: "1",
+      query: vi.fn().mockResolvedValue(
+        parseFusionResponse({
+          contract_version: "2",
+          provenance: "deterministic",
+          truncated: false,
+          deferred: true,
+          defer_reason: "all_seeds_unhydrated",
+          unhydrated: [{ handle: "opaque-1", reason: "error" }],
+        }),
+      ),
+      rendererFactory: rendererFactory([]),
+    });
+    await submitGraph();
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent(
+      /matches were found but none could be read/i,
+    );
+    expect(status).not.toHaveTextContent(/index is ready/i);
+    expect(screen.getByRole("note")).toHaveTextContent("1 read error");
+  });
+
+  const passage = "acme.p.repo.web.chunk.guide_2emd_230000";
+  const symbol = "acme.p.repo.golang.function.main-go-Start";
+  const documents = {
+    availability: "partial" as const,
+    method: "POST",
+    href: "/doc-context/context",
+  };
+  const one = (handle: string) =>
+    parseFusionResponse({
+      contract_version: "2",
+      provenance: "deterministic",
+      nodes: [{ name: `Name of ${handle}`, handle }],
+      graph: { nodes: [{ handle }], truncated: false },
+      truncated: false,
+    });
+  const panel = (query: GraphQuery, props: Record<string, unknown> = {}) =>
+    render(GraphPanel, {
+      capability: ready,
+      documents,
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory([]),
+      ...props,
+    });
+
+  // spec: source-workbench / A result opens in the graph view
+  it.each([
+    [symbol, "/code-context/context"],
+    [passage, "/doc-context/context"],
+  ])(
+    "opens %s through %s, selects it and takes the focus",
+    async (id, href) => {
+      const query = vi.fn<GraphQuery>().mockResolvedValue(one(id));
+      const view = panel(query);
+      await view.component.openEntity(id);
+      expect(query).toHaveBeenCalledExactlyOnceWith(
+        href,
+        id,
+        "1",
+        expect.any(AbortSignal),
+      );
+      const input = screen.getByRole("searchbox", { name: /graph query/i });
+      expect(input).toHaveValue(id);
+      expect(input).toHaveFocus();
+      expect(
+        screen.getByRole("button", { name: new RegExp(`Name of ${id}`) }),
+      ).toHaveAttribute("aria-pressed", "true");
+    },
+  );
+
+  // spec: source-workbench / A result opens in the graph view
+  it("keeps the shown graph until a document's reply brings another", async () => {
+    let answer!: (response: FusionResponse) => void;
+    const query = vi
+      .fn<GraphQuery>()
+      .mockResolvedValueOnce(one(symbol))
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const view = panel(query);
+    await view.component.openEntity(symbol);
+    const opening = view.component.openEntity(passage);
+    const shown = (id: string) =>
+      screen.queryByRole("button", { name: new RegExp(`Name of ${id}`) });
+    await screen.findByRole("status");
+    expect(shown(symbol)).toBeInTheDocument();
+    answer(one(passage));
+    await opening;
+    await vi.waitFor(() => expect(shown(passage)).toBeInTheDocument());
+    expect(shown(symbol)).not.toBeInTheDocument();
+  });
+
+  // spec: source-workbench / A result opens in the graph view
+  it("retries a failed document through the document route", async () => {
+    const query = vi
+      .fn<GraphQuery>()
+      .mockRejectedValueOnce(new FusionSearchError("Try later", "busy", true))
+      .mockResolvedValueOnce(one(passage));
+    const view = panel(query);
+    await view.component.openEntity(passage);
+    await userEvent.click(
+      await screen.findByRole("button", { name: /retry graph query/i }),
+    );
+    expect(query.mock.calls.map(([href]) => href)).toEqual([
+      "/doc-context/context",
+      "/doc-context/context",
+    ]);
+  });
+
+  // spec: source-workbench / A result opens in the graph view
+  it("gates each query by its own route", async () => {
+    const query = vi.fn<GraphQuery>().mockResolvedValue(one(passage));
+    const view = panel(query, {
+      capability: { ...ready, availability: "not_ready" },
+    });
+    await view.component.openEntity(symbol);
+    expect(query).not.toHaveBeenCalled();
+    await view.component.openEntity(passage);
+    expect(query).toHaveBeenCalledOnce();
   });
 });

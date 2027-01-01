@@ -121,6 +121,10 @@ status entry counts them in `error_count` and names the cause in `last_error`
 (`WATCH_FAILED`), and the log carries one warning. The next poll that succeeds
 clears both and logs the recovery.
 
+`objects_skipped` in the same entry counts, by reason, the objects the last
+completed listing found but did not ingest (such as an unsupported format, or an
+empty or unreadable object). One that a later poll can read leaves the count.
+
 ## CLI Reference
 
 ```
@@ -274,7 +278,7 @@ This is the completed successful trusted publication and release-smoke workflow 
 | Service             | Port             | Description                                                               |
 | ------------------- | ---------------- | ------------------------------------------------------------------------- |
 | Caddy               | `localhost:3000` | Reverse proxy for UI, GraphQL, status APIs, and `/ws` `ENTITY_STATES` watch |
-| SemSource workbench | internal `:3000` | Source/readiness/search workbench                                         |
+| SemSource workbench | internal `:3000` | Source/readiness, agent read tools and graph drill-down                   |
 
 Useful ui-profile endpoints (via Caddy on `:3000`):
 
@@ -286,14 +290,23 @@ Useful ui-profile endpoints (via Caddy on `:3000`):
 | `http://localhost:3000/source-manifest/status` | SemSource readiness/status                                                    |
 | `ws://localhost:3000/ws`                       | `ENTITY_STATES` KV-watch stream export (`put`/`delete`/`poisoned`/`synced`)   |
 
+The workbench's search panel runs the six read tools an agent has (`code_search`, `code_context`, `doc_context`,
+`code_impact`, `graph_search` and `code_changes`) with the same arguments. The browser calls the agents' own MCP endpoint,
+`/mcp-gateway/mcp`, and shows the whole reply and its exact text, so any MCP client gets the same answer. A tool can be run
+while an index is still catching up; the panel names the index, as an agent would get that reply too. The panel cannot
+add or remove sources. The capability document advertises the endpoint as `queries.agent_tools`.
+"Open in graph" beside a code, document or configuration result shows that one entity in the graph view; commits, media,
+folders and repositories have no graph to open. A dependency's graph shows its own facts, not who requires it.
+
 The release candidate adopts the governed projection shipped for
 [SemStreams #533](https://github.com/C360Studio/semstreams/issues/533) in
 [`v1.0.0-beta.153`](https://github.com/C360Studio/semstreams/releases/tag/v1.0.0-beta.153). The
-workbench calls the existing `POST /code-context/context` route with `want: ["graph"]`; there is no
+workbench calls the existing `POST /code-context/context` route with `want: ["graph"]`, or
+`POST /doc-context/context` for a document or configuration entity opened from a result; there is no
 separate projection endpoint and GraphQL is not part of this slice. Returned handles remain opaque,
 and missing node details are shown as unresolved only when an explicit edge names that endpoint.
-Truncated, incoherent, or zero-revision projections retain prior graph items instead of interpreting
-bounded omissions as deletion. Unit/component, desktop/narrow accessibility, and non-intercepted
+Each new graph replaces the one on screen; a truncated graph says that some facts, relationships or
+evidence may be missing. Unit/component, desktop/narrow accessibility, and non-intercepted
 Caddy-to-SemSource smoke coverage prove the ready graph and valid no-graph states.
 
 Build and smoke the local `./ui` source explicitly:

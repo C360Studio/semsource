@@ -13,6 +13,7 @@ import (
 	gtypes "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/message"
 	semtypes "github.com/c360studio/semengine/pkg/types"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/source/ast"
@@ -145,21 +146,53 @@ func (c *Component) followShortID(ctx context.Context, query string, repository 
 	return found.IDs[0], nil, nil
 }
 
+// fullIDsKey is the _meta key with which a caller asks for the full IDs behind
+// a reply's short ones, and under which the result carries them (#925).
+const fullIDsKey = "semsource/full_ids"
+
+// fullIDs maps repository to short ID to full ID.
+type fullIDs map[string]map[string]string
+
+// add records that a reply shows id as shown, unless it is shown in full.
+func (f fullIDs) add(shown, id string) {
+	if shown == id {
+		return
+	}
+	repository := repositoryOf(id)
+	if f[repository] == nil {
+		f[repository] = make(map[string]string)
+	}
+	f[repository][shown] = id
+}
+
+// fusionResult is a fusion reply as an agent gets it: each identifiable node's
+// repository added, the rest trimmed. The full IDs ride beside that text only
+// when the call asked for them.
+func (c *Component) fusionResult(call *mcp.CallToolRequest, raw []byte, docContext bool) *mcp.CallToolResult {
+	reply, full := c.trimReply(withRepositories(raw), docContext)
+	result := textResult(reply)
+	if call != nil && call.Params != nil && call.Params.Meta[fullIDsKey] == true {
+		result.Meta = mcp.Meta{fullIDsKey: full}
+	}
+	return result
+}
+
 // trimReply leaves out of a fusion reply what an agent does not use or is told
 // already, and shortens its IDs (#935): class on every node, fragment on a
 // doc_context node, and a coverage note an earlier dependents block carries.
 // Every other field passes through as sent. A reply without nodes, or one that
-// is not a fusion reply, is returned byte for byte.
-func (c *Component) trimReply(raw []byte, docContext bool) []byte {
+// is not a fusion reply, is returned byte for byte. It also returns the full IDs
+// of those it shortened.
+func (c *Component) trimReply(raw []byte, docContext bool) ([]byte, fullIDs) {
 	var reply map[string]json.RawMessage
 	if json.Unmarshal(raw, &reply) != nil || len(reply["nodes"]) == 0 {
-		return raw
+		return raw, fullIDs{}
 	}
 	var nodes []map[string]json.RawMessage
 	var blocks map[string]map[string]json.RawMessage
 	if json.Unmarshal(reply["nodes"], &nodes) != nil ||
 		len(reply["dependents"]) > 0 && json.Unmarshal(reply["dependents"], &blocks) != nil {
-		return raw
+		return raw, fullIDs{}
 	}
 
 	// The dependents block is keyed by its node's handle, so two nodes with one
@@ -182,33 +215,36 @@ func (c *Component) trimReply(raw []byte, docContext bool) []byte {
 		}
 		return id
 	}
+	full := fullIDs{}
 	for _, n := range nodes {
 		if id := stringField(n, "handle"); id != "" {
 			n["handle"] = jsonString(nameOf(id))
+			full.add(nameOf(id), id)
 		}
 	}
 	var err error
 	if reply["nodes"], err = json.Marshal(nodes); err != nil {
-		return raw
+		return raw, fullIDs{}
 	}
 	if blocks != nil {
-		trimmed, err := c.trimDependents(blocks, nameOf)
+		trimmed, err := c.trimDependents(blocks, nameOf, full)
 		if err != nil {
-			return raw
+			return raw, fullIDs{}
 		}
 		reply["dependents"] = trimmed
 	}
 	out, err := json.Marshal(reply)
 	if err != nil {
-		return raw
+		return raw, fullIDs{}
 	}
-	return out
+	return out, full
 }
 
 // trimDependents renames the blocks' keys by nameOf, shortens each entry's
 // handle, and replaces a note that an earlier block carries by a pointer to it.
 // Blocks are written in key order, so "earlier" is what the agent reads first.
-func (c *Component) trimDependents(blocks map[string]map[string]json.RawMessage, nameOf func(string) string) (json.RawMessage, error) {
+// It adds the full IDs of the entries it shortened to full.
+func (c *Component) trimDependents(blocks map[string]map[string]json.RawMessage, nameOf func(string) string, full fullIDs) (json.RawMessage, error) {
 	named := make(map[string]map[string]json.RawMessage, len(blocks))
 	keys := make([]string, 0, len(blocks))
 	for id, block := range blocks {
@@ -236,7 +272,9 @@ func (c *Component) trimDependents(blocks map[string]map[string]json.RawMessage,
 		}
 		for _, e := range entries {
 			if id := stringField(e, "handle"); id != "" {
-				e["handle"] = jsonString(c.shortID(id, stringField(e, "path")))
+				shown := c.shortID(id, stringField(e, "path"))
+				e["handle"] = jsonString(shown)
+				full.add(shown, id)
 			}
 		}
 		var err error

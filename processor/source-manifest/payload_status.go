@@ -47,6 +47,9 @@ type SourceStatus struct {
 	// BoundariesSkipped counts nested git trees the ingest walk refused to
 	// enter — informational: those trees are other sources' scope.
 	BoundariesSkipped int64 `json:"boundaries_skipped,omitempty"`
+	// ObjectsSkipped counts, by reason, the objects an object-store source's
+	// last completed listing found but did not ingest (#954).
+	ObjectsSkipped map[string]int64 `json:"objects_skipped,omitempty"`
 	// IDCollisions counts declarations an AST source has dropped since start
 	// because an earlier one held their entity ID — a parser identity bug (#329).
 	IDCollisions int64            `json:"id_collisions,omitempty"`

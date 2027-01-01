@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
+    keepLastGood,
     loadCapabilities,
     loadInventory,
     loadProjectSummary,
@@ -8,7 +9,6 @@
     type ProjectSummaryState,
   } from "$lib/api/workbench";
   import { WorkbenchClientError } from "$lib/api/http";
-  import { searchCode, type CodeSearch } from "$lib/api/search";
   import { createBootstrapController } from "$lib/state/bootstrap";
   import { createReadinessPoller } from "$lib/state/readinessPoller";
   import { isFullyReady } from "$lib/state/readiness";
@@ -20,8 +20,6 @@
   let projectSummary = $state<ProjectSummaryState | null>(null);
   let loading = $state(true);
   let error = $state<{ message: string; kind: string } | null>(null);
-  const search: CodeSearch = (href, query, errorContract, signal) =>
-    searchCode(fetch, href, query, errorContract, signal);
 
   const bootstrap = createBootstrapController({
     loadCapabilities: (signal) => loadCapabilities(fetch, signal),
@@ -29,16 +27,21 @@
     loadProjectSummary: (value, signal) =>
       loadProjectSummary(fetch, value, signal),
     onStart: () => {
-      inventory = { status: "loading" };
-      projectSummary = { status: "loading" };
+      inventory ??= { status: "loading" };
+      projectSummary ??= { status: "loading" };
     },
     onCapabilities: (value) => {
+      if (capabilities && capabilities.project.key !== value.project.key) {
+        inventory = { status: "loading" };
+        projectSummary = { status: "loading" };
+      }
       capabilities = value;
       loading = false;
       error = null;
     },
-    onInventory: (value) => (inventory = value),
-    onProjectSummary: (value) => (projectSummary = value),
+    onInventory: (value) => (inventory = keepLastGood(inventory, value)),
+    onProjectSummary: (value) =>
+      (projectSummary = keepLastGood(projectSummary, value)),
     onError: (cause) => {
       const clientError = cause instanceof WorkbenchClientError ? cause : null;
       error = {
@@ -49,17 +52,13 @@
     },
   });
 
-  function refresh(): void {
-    if (!capabilities) loading = true;
-    error = null;
-    void bootstrap.refresh();
-  }
+  // A refresh leaves the page, and any error on it, alone until it succeeds.
+  const refresh = () => void bootstrap.refresh();
 
-  // D4: self-heals a not-ready panel without a manual reload — polls while
-  // any advertised readiness signal is not ready, stops the moment
-  // everything is ready, and restarts automatically if readiness regresses.
-  const notReady = $derived(!isFullyReady(capabilities));
-  const poller = createReadinessPoller(() => void bootstrap.refresh());
+  // Polls for as long as the page is open: fast while a readiness signal is
+  // not ready or the last check failed, slower once everything is ready.
+  const notReady = $derived(error !== null || !isFullyReady(capabilities));
+  const poller = createReadinessPoller(refresh);
   $effect(() => {
     poller.sync(notReady);
   });
@@ -80,5 +79,4 @@
   {loading}
   {error}
   onRetry={refresh}
-  {search}
 />

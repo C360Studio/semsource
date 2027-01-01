@@ -119,7 +119,7 @@ func (c *Component) codeContext(ctx context.Context, req *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, nil, err
 	}
-	return c.fusionQuery(ctx, "code.v1.context", query, repository)
+	return c.fusionQuery(ctx, req, "code.v1.context", query, repository)
 }
 
 // codeImpact returns the reverse-dependency closure of a symbol: what depends on
@@ -150,7 +150,7 @@ func (c *Component) codeImpact(ctx context.Context, req *mcp.CallToolRequest, in
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal query: %w", err)
 	}
-	return c.fusionSend(ctx, "code.v1.impact", data)
+	return c.fusionSend(ctx, req, "code.v1.impact", data)
 }
 
 // codeSearch does semantic/natural-language discovery over the indexed code —
@@ -212,7 +212,7 @@ func (c *Component) searchQuery(ctx context.Context, subject string, in SearchIn
 	if headings {
 		resp = withoutBodies(resp)
 	}
-	return textResult(c.trimReply(withRepositories(resp), subject == "docs.v1.context")), nil, nil
+	return c.fusionResult(call, resp, subject == "docs.v1.context"), nil, nil
 }
 
 // searchLimit reads a search's limit from the raw arguments as an exact
@@ -335,7 +335,7 @@ func (c *Component) searchGraph(ctx context.Context, query string, limit int) ([
 // verb applies its own default facet set server-side when Want is omitted. An
 // unknown repository, an explicit "" included, comes back as a permanent
 // invalid_request refusal naming the configured source systems.
-func (c *Component) fusionQuery(ctx context.Context, subject, query string, repository *string) (*mcp.CallToolResult, any, error) {
+func (c *Component) fusionQuery(ctx context.Context, call *mcp.CallToolRequest, subject, query string, repository *string) (*mcp.CallToolResult, any, error) {
 	if query == "" {
 		return nil, nil, fmt.Errorf("query is required")
 	}
@@ -343,18 +343,18 @@ func (c *Component) fusionQuery(ctx context.Context, subject, query string, repo
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal query: %w", err)
 	}
-	return c.fusionSend(ctx, subject, data)
+	return c.fusionSend(ctx, call, subject, data)
 }
 
 // fusionSend sends a marshalled fusion request to a code-context / doc-context
 // verb subject and returns the reply with each identifiable node's repository
 // added, trimmed for an agent (trimReply).
-func (c *Component) fusionSend(ctx context.Context, subject string, data []byte) (*mcp.CallToolResult, any, error) {
+func (c *Component) fusionSend(ctx context.Context, call *mcp.CallToolRequest, subject string, data []byte) (*mcp.CallToolResult, any, error) {
 	resp, err := c.fusionRequest(ctx, subject, data)
 	if err != nil {
 		return nil, nil, err
 	}
-	return textResult(c.trimReply(withRepositories(resp), false)), nil, nil
+	return c.fusionResult(call, resp, false), nil, nil
 }
 
 // fusionRequest sends one encoded fusion request and returns the reply bytes.

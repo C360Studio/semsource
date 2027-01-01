@@ -1,6 +1,11 @@
 <script lang="ts">
-  import type { InventoryState, ProjectSummaryState } from "$lib/api/workbench";
-  import type { CodeSearch } from "$lib/api/search";
+  import type {
+    InventoryState,
+    ProjectSummaryState,
+    ResourceProblem,
+    ResourceState,
+  } from "$lib/api/workbench";
+  import type { ListTools, RunTool } from "$lib/api/agentTools";
   import type { GraphQuery } from "$lib/api/graph";
   import type { GraphRendererFactory } from "$lib/graph/renderer";
   import type { WorkbenchCapabilities } from "$lib/contracts/capabilities";
@@ -8,7 +13,11 @@
     sourceKey,
     type ManifestSource,
   } from "$lib/contracts/sourceManifest";
-  import { deriveReadinessCoverage } from "$lib/state/readiness";
+  import {
+    deriveReadinessCoverage,
+    laggingIndexes,
+  } from "$lib/state/readiness";
+  import { graphRoutes } from "$lib/contracts/entityRoute";
   import CapabilityCard from "./CapabilityCard.svelte";
   import SearchPanel from "./SearchPanel.svelte";
   import GraphPanel from "./GraphPanel.svelte";
@@ -20,7 +29,8 @@
     loading,
     error,
     onRetry,
-    search,
+    listTools,
+    runTool,
     graphQuery,
     graphRendererFactory,
   }: {
@@ -30,10 +40,13 @@
     loading: boolean;
     error: string | { message: string; kind: string } | null;
     onRetry: () => void;
-    search?: CodeSearch;
+    listTools?: ListTools;
+    runTool?: RunTool;
     graphQuery?: GraphQuery;
     graphRendererFactory?: GraphRendererFactory;
   } = $props();
+
+  let graphPanel = $state<GraphPanel>();
 
   // D4: derived from ALL advertised readiness signals, not just the
   // backend's own `overall` field (which only gates on source + structural
@@ -42,7 +55,11 @@
     capabilities ? deriveReadinessCoverage(capabilities.readiness) : null,
   );
   const overall = $derived(
-    coverage === null ? "unknown" : coverage.ready ? "ready" : "partial",
+    coverage === null || error
+      ? "unknown"
+      : coverage.ready
+        ? "ready"
+        : "partial",
   );
   const errorMessage = $derived(
     typeof error === "string" ? error : error?.message,
@@ -60,6 +77,14 @@
       ? projectSummary.data
       : null,
   );
+
+  function refreshProblem(
+    state: ResourceState<unknown> | null,
+  ): ResourceProblem | undefined {
+    return state?.status === "ready" || state?.status === "empty"
+      ? state.problem
+      : undefined;
+  }
 
   function label(value: string): string {
     return value
@@ -98,6 +123,26 @@
   />
 </svelte:head>
 
+{#snippet resourceState(
+  state: ResourceProblem | { status: "unsupported"; message: string },
+  retryLabel: string,
+)}
+  <div class="inventory-state" data-state={state.status}>
+    <strong>{stateLabel(state.status)}</strong>
+    <p>{state.message}</p>
+    {#if state.status !== "unsupported" && state.retryable}
+      <button type="button" onclick={onRetry}>{retryLabel}</button>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet keptData(problem: ResourceProblem | undefined, retryLabel: string)}
+  {#if problem}
+    <p class="freshness">Not refreshed; showing the last loaded data.</p>
+    {@render resourceState(problem, retryLabel)}
+  {/if}
+{/snippet}
+
 <main>
   <header>
     <div>
@@ -125,7 +170,8 @@
     <section class="notice" aria-live="polite">
       Connecting to SemSource…
     </section>
-  {:else if error}
+  {/if}
+  {#if error}
     <section class="notice error" role="alert">
       <h2>
         {incompatible
@@ -133,15 +179,20 @@
           : "Workbench disconnected"}
       </h2>
       <p>{errorMessage}</p>
-      <p>
-        Headless SemSource may still be available through its HTTP and MCP
-        contracts.
-      </p>
+      {#if capabilities}
+        <p>This page shows the last loaded data.</p>
+      {:else}
+        <p>
+          Headless SemSource may still be available through its HTTP and MCP
+          contracts.
+        </p>
+      {/if}
       {#if !incompatible}<button type="button" onclick={onRetry}
           >Retry connection</button
         >{/if}
     </section>
-  {:else if capabilities}
+  {/if}
+  {#if capabilities}
     <section class="readiness" aria-labelledby="readiness-heading">
       <div class="section-heading">
         <div>
@@ -162,6 +213,9 @@
             <small
               >{capabilities.readiness.source.source_count} configured sources</small
             >
+          {/if}
+          {#if capabilities.readiness.source.reason}
+            <small>{capabilities.readiness.source.reason.message}</small>
           {/if}
           {#if capabilities.readiness.source.timestamp}
             <small
@@ -224,14 +278,9 @@
           <p>Loading source inventory…</p>
         </div>
       {:else if inventory}
-        <div class="inventory-state" data-state={inventory.status}>
-          <strong>{stateLabel(inventory.status)}</strong>
-          <p>{inventory.message}</p>
-          {#if (inventory.status === "error" || inventory.status === "not_ready") && inventory.retryable}
-            <button type="button" onclick={onRetry}>Retry inventory</button>
-          {/if}
-        </div>
+        {@render resourceState(inventory, "Retry inventory")}
       {/if}
+      {@render keptData(refreshProblem(inventory), "Retry inventory")}
       {#if manifest}
         <p class="freshness">Inventory updated {manifest.timestamp}</p>
       {/if}
@@ -291,16 +340,12 @@
           Summary generated {projectSummary.data.timestamp}
         </p>
       {:else if projectSummary}
-        <div class="inventory-state" data-state={projectSummary.status}>
-          <strong>{stateLabel(projectSummary.status)}</strong>
-          <p>{projectSummary.message}</p>
-          {#if (projectSummary.status === "error" || projectSummary.status === "not_ready") && projectSummary.retryable}
-            <button type="button" onclick={onRetry}
-              >Retry project summary</button
-            >
-          {/if}
-        </div>
+        {@render resourceState(projectSummary, "Retry project summary")}
       {/if}
+      {@render keptData(
+        refreshProblem(projectSummary),
+        "Retry project summary",
+      )}
     </section>
 
     <section class="capability-grid" aria-label="Workbench capabilities">
@@ -314,21 +359,28 @@
         />{/if}
     </section>
 
-    {#if capabilities.queries.graph_projection}
-      <GraphPanel
-        capability={capabilities.queries.graph_projection}
-        errorContract={capabilities.contracts.fusion_http_error}
-        graphContract={capabilities.contracts.fusion_graph_projection}
-        query={graphQuery}
-        rendererFactory={graphRendererFactory}
-      />
-    {/if}
+    {#key capabilities.project.key}
+      {#if capabilities.queries.graph_projection}
+        <GraphPanel
+          bind:this={graphPanel}
+          capability={capabilities.queries.graph_projection}
+          documents={capabilities.queries.doc_context}
+          errorContract={capabilities.contracts.fusion_http_error}
+          graphContract={capabilities.contracts.fusion_graph_projection}
+          query={graphQuery}
+          rendererFactory={graphRendererFactory}
+        />
+      {/if}
 
-    <SearchPanel
-      capability={capabilities.queries.code_search}
-      errorContract={capabilities.contracts.fusion_http_error}
-      {search}
-    />
+      <SearchPanel
+        capability={capabilities.queries.agent_tools}
+        indexes={laggingIndexes(capabilities)}
+        list={listTools}
+        run={runTool}
+        routes={graphRoutes(capabilities)}
+        onOpen={(id) => void graphPanel?.openEntity(id)}
+      />
+    {/key}
   {/if}
 </main>
 

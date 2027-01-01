@@ -1,14 +1,21 @@
 <script lang="ts">
   import type { Capability } from "$lib/contracts/capabilities";
+  import { answerCaveats } from "$lib/contracts/caveats";
   import { queryGraph, type GraphQuery } from "$lib/api/graph";
-  import { FusionSearchError, isSameOriginRelativeHref } from "$lib/api/search";
+  import { FusionSearchError } from "$lib/api/search";
   import {
+    graphRoute,
+    routeAdvertised,
+    routeUsable,
+  } from "$lib/contracts/entityRoute";
+  import {
+    buildGraph,
     emptyGraph,
-    syncGraph,
-    type GraphSyncResult,
+    type CanonicalGraph,
   } from "$lib/graph/model";
   import { groupEntities } from "$lib/graph/drilldown";
   import type { GraphRendererFactory } from "$lib/graph/renderer";
+  import AnswerCaveats from "./AnswerCaveats.svelte";
   import GraphView from "./GraphView.svelte";
 
   const defaultQuery: GraphQuery = (href, query, errorContract, signal) =>
@@ -16,12 +23,15 @@
 
   let {
     capability,
+    documents,
     errorContract,
     graphContract,
     query = defaultQuery,
     rendererFactory,
   }: {
     capability: Capability | undefined;
+    /** Draws a document or configuration entity, given its full ID. */
+    documents?: Capability;
     errorContract: string | undefined;
     graphContract: string | undefined;
     query?: GraphQuery;
@@ -35,13 +45,14 @@
     code?: string;
     retryable: boolean;
   } | null>(null);
-  let result = $state<GraphSyncResult>({
-    graph: emptyGraph(),
-    mode: "complete",
-  });
+  let graph = $state<CanonicalGraph>(emptyGraph());
   let selectedHandle = $state<string | null>(null);
   let focusedHandles = $state<string[]>([]);
   let queryNotice = $state<string | null>(null);
+  // The graph can outlive later queries that miss, defer or fail, so its
+  // caveats are kept apart from those of the last query's notice.
+  let graphCaveats = $state<string[]>([]);
+  let noticeCaveats = $state<string[]>([]);
   // The query behind the currently displayed result (drives queried-symbol
   // selection) and the query behind the last failed attempt (drives Retry —
   // D5), tracked separately from the live `input` so neither is at the mercy
@@ -50,14 +61,39 @@
   let erroredQuery = $state<string | null>(null);
   let controller: AbortController | null = null;
   let generation = 0;
-  const usable = $derived(
-    capability?.availability === "ready" &&
+  let queryInput = $state<HTMLInputElement>();
+  const advertisedRouteValid = $derived(routeAdvertised(capability));
+  const usable = $derived(canQuery(input.trim()));
+
+  // Chosen for each query, so it is not part of what resets the panel: opening
+  // a document must not clear the graph shown before its reply.
+  function routeFor(graphQuery: string): Capability | undefined {
+    return graphRoute(graphQuery) === "doc_context" ? documents : capability;
+  }
+
+  function canQuery(graphQuery: string): boolean {
+    return (
       graphContract === "1" &&
-      capability.method === "POST" &&
-      isSameOriginRelativeHref(capability.href),
-  );
+      advertisedRouteValid &&
+      routeUsable(routeFor(graphQuery))
+    );
+  }
+
+  /** Shows the graph of one entity, by its full ID. */
+  export async function openEntity(id: string): Promise<void> {
+    input = id;
+    queryInput?.focus();
+    await runQuery(id);
+  }
+
+  // Availability is left out: a lagging index must not discard the graph.
   const resetKey = $derived(
-    `${JSON.stringify(capability ?? null)}:${graphContract ?? ""}:${errorContract ?? ""}`,
+    JSON.stringify([
+      capability?.method,
+      capability?.href,
+      graphContract,
+      errorContract,
+    ]),
   );
   const retryLabel = $derived(
     erroredQuery !== null && erroredQuery !== input.trim()
@@ -78,7 +114,9 @@
     error = null;
     erroredQuery = null;
     queryNotice = null;
-    result = { graph: emptyGraph(), mode: "complete" };
+    noticeCaveats = [];
+    graphCaveats = [];
+    graph = emptyGraph();
     resultQuery = "";
     selectedHandle = null;
     focusedHandles = [];
@@ -94,14 +132,16 @@
     error = null;
     erroredQuery = null;
     queryNotice = null;
-    if (!graphQuery || !usable || !capability?.href) return;
+    noticeCaveats = [];
+    const href = routeFor(graphQuery)?.href;
+    if (!graphQuery || !canQuery(graphQuery) || !href) return;
     const request = new AbortController();
     controller = request;
     const current = ++generation;
     loading = true;
     try {
       const response = await query(
-        capability.href,
+        href,
         graphQuery,
         errorContract,
         request.signal,
@@ -109,9 +149,18 @@
       if (request.signal.aborted || current !== generation) return;
       if (response.deferred) {
         const reason = response.defer_reason
-          ? response.defer_reason.replaceAll("_", " ")
-          : "deferred";
-        queryNotice = `Graph index is ${reason}; existing graph state was retained. Retry when the index is ready.`;
+          ? `: ${response.defer_reason.replaceAll("_", " ")}`
+          : "";
+        const advice =
+          response.defer_reason === "index_not_ready"
+            ? " Retry when the index is ready."
+            : "";
+        const cause =
+          response.defer_reason === "all_seeds_unhydrated"
+            ? " Matches were found but none could be read."
+            : "";
+        queryNotice = `Last graph query was deferred${reason}.${cause} Existing graph state was retained.${advice}`;
+        noticeCaveats = answerCaveats(response);
         return;
       }
       if (!response.graph) {
@@ -121,19 +170,14 @@
         queryNotice = suggestions.length
           ? `No governed graph entities matched. Suggested queries: ${suggestions.join(", ")}.`
           : "No governed graph entities matched this query.";
+        noticeCaveats = answerCaveats(response);
         return;
       }
-      result = syncGraph(result.graph, response.graph, response.nodes);
+      graph = buildGraph(response.graph, response.nodes);
+      graphCaveats = answerCaveats(response);
       resultQuery = graphQuery;
       focusedHandles = response.graph.nodes.map((node) => node.handle);
-      if (
-        !selectedHandle ||
-        !result.graph.nodes.some((node) => node.handle === selectedHandle)
-      )
-        selectedHandle = groupEntities(
-          result.graph.nodes,
-          resultQuery,
-        ).selectedHandle;
+      selectedHandle = groupEntities(graph.nodes, resultQuery).selectedHandle;
     } catch (cause) {
       if (request.signal.aborted || current !== generation) return;
       error =
@@ -171,12 +215,6 @@
       <p class="eyebrow">Investigation drill-down</p>
       <h2 id="graph-heading">Graph drill-down</h2>
     </div>
-    {#if result.graph.revision}
-      <span
-        >Revision {result.graph.revision.start}-{result.graph.revision
-          .end}</span
-      >
-    {/if}
   </div>
 
   {#if !capability}
@@ -184,13 +222,9 @@
       <strong>Not advertised</strong>
       <p>Graph projection was not advertised by SemSource.</p>
     </div>
-  {:else if capability.availability !== "ready"}
-    <div class="truth-state" data-state={capability.availability}>
-      <strong
-        >{capability.availability === "not_ready"
-          ? "Not ready"
-          : "Unsupported"}</strong
-      >
+  {:else if capability.availability === "unsupported"}
+    <div class="truth-state" data-state="unsupported">
+      <strong>Unsupported</strong>
       <p>{capability.reason?.message ?? "Graph projection is unavailable."}</p>
     </div>
   {:else if graphContract !== "1"}
@@ -200,7 +234,7 @@
         SemSource did not advertise fusion graph projection contract version 1.
       </p>
     </div>
-  {:else if !usable}
+  {:else if !advertisedRouteValid}
     <div class="truth-state">
       <strong>Unavailable</strong>
       <p>
@@ -220,38 +254,50 @@
         <input
           id="graph-query"
           type="search"
+          bind:this={queryInput}
           bind:value={input}
           placeholder="Investigate a symbol or source concept"
           autocomplete="off"
         />
-        <button type="submit">Investigate graph</button>
+        <button type="submit" disabled={!usable}>Investigate graph</button>
         {#if loading}<button type="button" onclick={cancel}>Cancel</button>{/if}
       </div>
     </form>
+    {#if capability.availability === "not_ready"}
+      <div class="truth-state" data-state="not_ready">
+        <strong>Not ready</strong>
+        <p>{capability.reason?.message ?? "Graph projection is not ready."}</p>
+      </div>
+    {/if}
     <div aria-live="polite">
       {#if loading}<p role="status">Loading governed graph projection…</p>{/if}
       {#if queryNotice}<p class="truth-state" role="status">
           {queryNotice}
         </p>{/if}
+      <AnswerCaveats
+        title="Limits of the last query's answer"
+        caveats={noticeCaveats}
+      />
       {#if error}<div class="truth-state error" role="alert">
           <strong>Graph query failed</strong>
           <p>{error.message}</p>
           {#if error.code}<p>Error code: {error.code}</p>{/if}
           {#if error.retryable}<button
               type="button"
+              disabled={erroredQuery === null || !canQuery(erroredQuery)}
               onclick={() => void retryErrored()}>{retryLabel}</button
             >{/if}
         </div>{/if}
-      {#if result.mode === "partial"}
-        <p class="warning" role="status" aria-label="Partial graph projection">
-          {result.reason}. Existing graph items were retained; retry for a
-          complete coherent revision.
-        </p>
-      {/if}
+      <AnswerCaveats title="Limits of the graph shown" caveats={graphCaveats} />
     </div>
-    {#if result.graph.nodes.length > 0}
+    {#if queryNotice || graph.nodes.length > 0}
+      <p class="result-note">
+        Query results. Readiness checks do not refresh these results.
+      </p>
+    {/if}
+    {#if graph.nodes.length > 0}
       <GraphView
-        graph={result.graph}
+        {graph}
         {focusedHandles}
         bind:selectedHandle
         {rendererFactory}
@@ -283,10 +329,6 @@
   .section-heading h2 {
     margin-bottom: 0;
     font-size: 1.45rem;
-  }
-  .section-heading span {
-    color: var(--muted);
-    font-size: 0.85rem;
   }
   .eyebrow {
     margin-bottom: 0.55rem;
@@ -327,19 +369,23 @@
     font-weight: 700;
     cursor: pointer;
   }
-  .truth-state,
-  .warning {
+  button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .result-note {
+    margin-top: 1rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .truth-state {
     padding: 0.9rem 1rem;
     border-radius: 0.75rem;
     color: var(--muted);
     background: var(--surface-raised);
   }
-  .truth-state p,
-  .warning {
+  .truth-state p {
     margin-bottom: 0;
-  }
-  .warning {
-    color: var(--warning);
   }
   .error {
     color: var(--danger);

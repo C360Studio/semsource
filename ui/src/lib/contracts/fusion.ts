@@ -4,6 +4,20 @@ import { parseGraphProjection, type GraphProjection } from "./graph";
 export type FusionDeferReason =
   "index_not_ready" | "all_seeds_unhydrated" | (string & {});
 
+export type FusionReadReason = "not_found" | "error" | (string & {});
+
+export interface FusionUnhydrated {
+  handle: string;
+  reason: FusionReadReason;
+}
+
+export interface FusionMerge {
+  honoured: boolean;
+  detail?: string;
+  reason?: string;
+  code?: string;
+}
+
 export interface FusionRef {
   name: string;
   path?: string;
@@ -18,6 +32,7 @@ export interface FusionNode {
   fragment?: string;
   lines?: [number, number];
   body?: string;
+  body_reason?: FusionReadReason;
   relations?: Record<string, FusionRef[]>;
   relations_truncated?: boolean;
   class?: string;
@@ -45,8 +60,11 @@ export interface FusionResponse {
   provenance: FusionProvenance;
   deferred: boolean;
   defer_reason?: FusionDeferReason;
-  unreadable_records?: number;
-  failed_records?: number;
+  unhydrated?: FusionUnhydrated[];
+  damaged_entities?: number;
+  bodies_not_indexed?: number;
+  excluded?: string[];
+  merge?: FusionMerge;
   nodes: FusionNode[];
   misses: FusionMiss[];
   paths?: FusionPath[];
@@ -181,6 +199,7 @@ function parseNode(value: unknown): FusionNode {
     fragment: optionalString(item, "fragment", "node"),
     lines,
     body: optionalString(item, "body", "node"),
+    body_reason: optionalString(item, "body_reason", "node"),
     relations: parseRelations(item.relations),
     relations_truncated: optionalBooleanField(
       item,
@@ -207,6 +226,39 @@ function parseMiss(value: unknown): FusionMiss {
   return {
     query: item.query,
     did_you_mean: item.did_you_mean as string[] | undefined,
+  };
+}
+
+function parseUnhydrated(value: unknown): FusionUnhydrated {
+  const item = record(value);
+  if (
+    !item ||
+    typeof item.handle !== "string" ||
+    typeof item.reason !== "string"
+  ) {
+    throw new Error("Invalid fusion response: malformed unhydrated entry");
+  }
+  return { handle: item.handle, reason: item.reason };
+}
+
+function parseExcluded(value: unknown): string {
+  if (typeof value !== "string") {
+    throw new Error("Invalid fusion response: malformed excluded term");
+  }
+  return value;
+}
+
+function parseMerge(value: unknown): FusionMerge | undefined {
+  if (value === undefined) return undefined;
+  const item = record(value);
+  if (!item || typeof item.honoured !== "boolean") {
+    throw new Error("Invalid fusion response: malformed merge");
+  }
+  return {
+    honoured: item.honoured,
+    detail: optionalString(item, "detail", "merge"),
+    reason: optionalString(item, "reason", "merge"),
+    code: optionalString(item, "code", "merge"),
   };
 }
 
@@ -284,8 +336,11 @@ export function parseFusionResponse(value: unknown): FusionResponse {
     provenance: item.provenance as FusionProvenance,
     deferred,
     defer_reason,
-    unreadable_records: optionalInteger(item, "unreadable_records", "response"),
-    failed_records: optionalInteger(item, "failed_records", "response"),
+    unhydrated: optionalArray(item.unhydrated, "unhydrated", parseUnhydrated),
+    damaged_entities: optionalInteger(item, "damaged_entities", "response"),
+    bodies_not_indexed: optionalInteger(item, "bodies_not_indexed", "response"),
+    excluded: optionalArray(item.excluded, "excluded", parseExcluded),
+    merge: parseMerge(item.merge),
     nodes: optionalArray(item.nodes, "nodes", parseNode),
     misses: optionalArray(item.misses, "misses", parseMiss),
     paths:
@@ -297,5 +352,46 @@ export function parseFusionResponse(value: unknown): FusionResponse {
     graph:
       item.graph === undefined ? undefined : parseGraphProjection(item.graph),
     truncated: item.truncated,
+  };
+}
+
+export type FusionLimits = Partial<
+  Pick<
+    FusionResponse,
+    | "unhydrated"
+    | "damaged_entities"
+    | "bodies_not_indexed"
+    | "excluded"
+    | "merge"
+    | "graph"
+  >
+>;
+
+/**
+ * The limit fields of any tool's reply. Each is read on its own: one that cannot
+ * be read only loses its sentence, since the reply itself is shown whole.
+ */
+export function readLimits(item: Record<string, unknown>): FusionLimits {
+  const read = <T>(parse: () => T): T | undefined => {
+    try {
+      return parse();
+    } catch {
+      return undefined;
+    }
+  };
+  return {
+    unhydrated: read(() =>
+      optionalArray(item.unhydrated, "unhydrated", parseUnhydrated),
+    ),
+    damaged_entities: read(() =>
+      optionalInteger(item, "damaged_entities", "response"),
+    ),
+    bodies_not_indexed: read(() =>
+      optionalInteger(item, "bodies_not_indexed", "response"),
+    ),
+    excluded: read(() =>
+      optionalArray(item.excluded, "excluded", parseExcluded),
+    ),
+    merge: read(() => parseMerge(item.merge)),
   };
 }

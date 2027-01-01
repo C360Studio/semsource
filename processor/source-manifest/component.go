@@ -816,15 +816,9 @@ func (c *Component) buildHealthPayload(running bool) HealthPayload {
 		payload.Status = "degraded"
 		payload.Message = "SemSource ingestion is degraded"
 	}
-	for _, source := range status.Sources {
-		if source.Phase == SourcePhaseErrored || source.ErrorCount > 0 || source.LastError != nil {
-			payload.Healthy = false
-			payload.Status = "degraded"
-			payload.Message = "SemSource source errors are present"
-			payload.SubStatuses[1].Healthy = false
-			payload.SubStatuses[1].Message = "one or more sources reported errors"
-			break
-		}
+	if failingNow(status.Sources) {
+		payload.SubStatuses[1].Healthy = false
+		payload.SubStatuses[1].Message = "one or more sources reported errors"
 	}
 
 	return payload

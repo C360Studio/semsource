@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/c360studio/semsource/handler/objectstore"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/statustest"
+	"github.com/c360studio/semsource/storage/filestore"
 	"github.com/c360studio/semsource/storage/s3store"
 	"github.com/minio/minio-go/v7"
 )
@@ -66,11 +68,15 @@ func startGatedPolling(t *testing.T, inner objectstore.ObjectStore) (*Component,
 	store := &gatedStore{ObjectStore: inner, listing: make(chan struct{}), answer: make(chan error)}
 	logs := &bytes.Buffer{}
 	pub, _ := statustest.LossyPublisher(t, 1)
+	bodies, err := filestore.New(t.TempDir(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := &Component{
 		logger:    slog.New(slog.NewTextHandler(logs, nil)),
 		publisher: pub,
 		distinct:  entitypub.NewDistinctTracker(),
-		handler: objectstore.New(store, dochandler.New(), entityid.Authority{Org: "acme", Platform: "test"},
+		handler: objectstore.New(store, dochandler.New(dochandler.WithBodyStore(bodies, "s3-artifacts")), entityid.Authority{Org: "acme", Platform: "test"},
 			objectstore.WithPollInterval(time.Millisecond)),
 		system:    "artifacts",
 		sourceCfg: &sourceCfg{url: objectstore.SourceURL("artifacts", "reports/"), watchEnabled: true},
@@ -316,4 +322,50 @@ func TestSeedFailure_CarriesNoSecret(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPoll_SkipCountsAreTheLastCompletedPolls: an object a poll could not read
+// shows in the status counts beside a good one from the same poll, a failed
+// poll leaves the counts alone, and a poll that reads the object clears it
+// (#954).
+//
+// spec: openspec/specs/object-store-source/spec.md#Requirement: Objects the document pipeline cannot parse are skipped loudly
+// spec: openspec/specs/object-store-source/spec.md#Requirement: Per-source status is reported on the shared contract
+func TestPoll_SkipCountsAreTheLastCompletedPolls(t *testing.T) {
+	const good, bad = "reports/good.md", "reports/bad.md"
+	inner := &flakyStore{
+		memStore:   &memStore{objects: map[string][]byte{}, etags: map[string]string{}},
+		unreadable: map[string]bool{bad: true},
+	}
+	c, store, logs, _ := startGatedPolling(t, inner)
+
+	poll := func(answer error, wantSkipped map[string]int64, wantTracked int) {
+		t.Helper()
+		store.answer <- answer
+		store.awaitListing(t)
+		r := c.buildStatusReport("watching")
+		if !maps.Equal(r.ObjectsSkipped, wantSkipped) {
+			t.Errorf("objects_skipped = %v, want %v", r.ObjectsSkipped, wantSkipped)
+		}
+		if got := c.handler.Tracked(); got != wantTracked {
+			t.Errorf("%d objects ingested, want %d", got, wantTracked)
+		}
+		status, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(status)+logs.String(), "access denied") {
+			t.Errorf("the store's read error reached status or the log:\n%s\n%s", status, logs)
+		}
+	}
+
+	poll(nil, nil, 0)
+	inner.put(good, "# Good\n\nA report.\n")
+	inner.put(bad, "# Bad\n\nA report.\n")
+	inner.put("reports/scan.pdf", "%PDF")
+	skipped := map[string]int64{"unreadable": 1, "unsupported_format": 1}
+	poll(nil, skipped, 1)
+	poll(errors.New("listing failed"), skipped, 1)
+	inner.setUnreadable(bad, false)
+	poll(nil, map[string]int64{"unsupported_format": 1}, 2)
 }

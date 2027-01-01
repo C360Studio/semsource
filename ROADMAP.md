@@ -1787,8 +1787,8 @@ cannot be upgraded in place. Consumers should read the
   Mutable `latest` remains forbidden as release evidence. Local development uses the explicit
   `docker-compose.ui-dev.yml` override or `task ui:smoke:dev`.
 - **Graph drill-down is bounded and capability-gated.** It is offered only when the structural index
-  and graph contract are ready. Truncated, incoherent, zero-revision, or stale responses cannot erase
-  or overwrite newer displayed state.
+  and graph contract are ready. Each graph reply replaces the graph, and a truncated one says so;
+  results do not add up across queries.
 - **GraphQL capabilities are not advertised.** The beta.153 graph-facet adoption uses the existing
   code-context HTTP route and does not claim or require GraphQL projection coverage.
 - **Large-corpus query readiness is still being hardened.** Real dogfooding found

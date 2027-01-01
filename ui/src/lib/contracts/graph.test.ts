@@ -25,33 +25,14 @@ describe("parseGraphProjection", () => {
     expect(graph.edges[1]?.evidence[0]?.confidence).toBeUndefined();
   });
 
-  it("derives coherence when the envelope omits it (beta.157+ ViewRevision)", () => {
-    // semstreams beta.157 removed `coherent` from the fusion envelope; the
-    // live backend has not sent it since. Absent + start === end must parse
-    // as a coherent view; absent + start !== end as an incoherent one.
-    const settled = parseGraphProjection({
-      ...completeGraphResponse.graph,
-      view_revision: { start: 41, end: 41 },
-    });
-    expect(settled.view_revision).toEqual({
-      start: 41,
-      end: 41,
-      coherent: true,
-    });
-
-    const drifting = parseGraphProjection({
-      ...completeGraphResponse.graph,
-      view_revision: { start: 2, end: 3 },
-    });
-    expect(drifting.view_revision?.coherent).toBe(false);
-
-    const withoutViewRevision = structuredClone(
-      completeGraphResponse.graph,
-    ) as Record<string, unknown>;
-    delete withoutViewRevision.view_revision;
+  // spec: source-workbench / Capability-gated explicit directed graph projection
+  it("accepts and ignores a view revision", () => {
     expect(
-      parseGraphProjection(withoutViewRevision).view_revision,
-    ).toBeUndefined();
+      parseGraphProjection({
+        ...completeGraphResponse.graph,
+        view_revision: { start: 2, end: 3, coherent: true },
+      }),
+    ).toEqual(parseGraphProjection(completeGraphResponse.graph));
   });
 
   it("preserves every level of positive truncation evidence", () => {
@@ -84,6 +65,7 @@ describe("parseGraphProjection", () => {
     expect(graph.edges[0]?.truncated).toBe(true);
   });
 
+  // spec: source-workbench / Truthful evidence presentation
   it.each([
     [{ ...completeGraphResponse.graph, truncated: "no" }, "truncated"],
     [
@@ -107,13 +89,6 @@ describe("parseGraphProjection", () => {
         ],
       },
       "edge",
-    ],
-    [
-      {
-        ...completeGraphResponse.graph,
-        view_revision: { start: 2, end: 3, coherent: true },
-      },
-      "revision",
     ],
     [
       {

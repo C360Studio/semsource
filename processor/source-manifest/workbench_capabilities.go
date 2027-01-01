@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/c360studio/semsource/internal/graphstatus"
@@ -20,6 +21,10 @@ const (
 	capabilityUnsupported = "unsupported"
 	readinessUnknown      = "unknown"
 )
+
+// AgentToolsPath is where the composition root mounts the mcp-gateway's MCP
+// endpoint. cmd/semsource tests that the two agree.
+const AgentToolsPath = "/mcp-gateway/mcp"
 
 // Readiness comes from the GRAPH_STATUS KV bucket, one key per producer.
 // semstreams ADR-083 REMOVED the `graph.index.query.status` request/reply
@@ -166,8 +171,11 @@ func (c *Component) buildWorkbenchCapabilities(structural, semantic workbenchInd
 	}
 
 	queries := map[string]workbenchCapability{
-		"source_inventory": capabilityForSignal(http.MethodGet, "/source-manifest/sources", "source",
-			source.Ready, source.Reason),
+		// The MCP endpoint answers whatever the indexes' state: each tool's reply
+		// says what it lacks, and the workbench shows that reply (#925).
+		"agent_tools": {Availability: capabilityReady, Method: http.MethodPost, Href: AgentToolsPath},
+		// The configured sources are configuration: they wait for no source (#452).
+		"source_inventory": {Availability: capabilityReady, Method: http.MethodGet, Href: "/source-manifest/sources"},
 		"source_status": capabilityForSignal(http.MethodGet, "/source-manifest/status", "source",
 			source.Ready, source.Reason),
 		"project_summary": capabilityForSignal(http.MethodGet, "/source-manifest/summary", "source",
@@ -217,6 +225,18 @@ func (c *Component) buildWorkbenchCapabilities(structural, semantic workbenchInd
 	}
 }
 
+// failingNow reports whether a source has a failure that is not over: a
+// last_error lasts while its cause does. Capabilities and health flag it beside
+// the aggregate phase and never derive readiness from it. An error count is no
+// such signal: a skipped file counts for the life of the process (#452).
+func failingNow(sources []SourceStatus) bool {
+	return slices.ContainsFunc(sources, func(s SourceStatus) bool {
+		return s.Phase == SourcePhaseErrored || s.LastError != nil
+	})
+}
+
+// sourceReadiness is the aggregate phase, as status reports it, with the reason
+// it is not ready or that a source is failing now.
 func (c *Component) sourceReadiness() workbenchSourceReadiness {
 	status, ok := c.currentStatusPayload()
 	if !ok {
@@ -229,36 +249,25 @@ func (c *Component) sourceReadiness() workbenchSourceReadiness {
 			},
 		}
 	}
-	ready := status.Phase == PhaseReady
-	state := status.Phase
 	var reason *workbenchCapabilityReason
-	if status.Phase == PhaseDegraded {
+	switch {
+	case failingNow(status.Sources):
+		reason = &workbenchCapabilityReason{
+			Code:      "source_errors_present",
+			Message:   "One or more sources reported errors",
+			Retryable: true,
+		}
+	case status.Phase == PhaseDegraded:
 		reason = &workbenchCapabilityReason{
 			Code:      "source_degraded",
 			Message:   "Source ingestion is degraded",
 			Retryable: true,
 		}
-	}
-	for _, source := range status.Sources {
-		switch {
-		case source.Phase == SourcePhaseErrored || source.ErrorCount > 0 || source.LastError != nil:
-			ready = false
-			state = PhaseDegraded
-			reason = &workbenchCapabilityReason{
-				Code:      "source_errors_present",
-				Message:   "One or more sources reported errors",
-				Retryable: true,
-			}
-		case source.Phase == SourcePhaseIngesting && state != PhaseDegraded:
-			ready = false
-			state = PhaseSeeding
-			if reason == nil {
-				reason = &workbenchCapabilityReason{
-					Code:      "source_not_ready",
-					Message:   "Source ingestion is still in progress",
-					Retryable: true,
-				}
-			}
+	case status.Phase == PhaseSeeding:
+		reason = &workbenchCapabilityReason{
+			Code:      "source_not_ready",
+			Message:   "Source ingestion is still in progress",
+			Retryable: true,
 		}
 	}
 	sourceCount := len(status.Sources)
@@ -266,8 +275,8 @@ func (c *Component) sourceReadiness() workbenchSourceReadiness {
 	timestamp := status.Timestamp
 	return workbenchSourceReadiness{
 		Available:     true,
-		Ready:         ready,
-		State:         state,
+		Ready:         status.Phase == PhaseReady,
+		State:         status.Phase,
 		SourceCount:   &sourceCount,
 		TotalEntities: &totalEntities,
 		Timestamp:     &timestamp,

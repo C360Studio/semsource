@@ -40,6 +40,8 @@ type URLHandler struct {
 	// values via IngestEntityStates and Watch. When empty, EntityStates are not
 	// populated on watch events.
 	authority entityid.Authority
+	// onPoll, when set, receives the outcome of every fetch Watch makes.
+	onPoll func(rawURL string, err error)
 }
 
 // New creates a URLHandler with a default SSRF-safe HTTP client.
@@ -111,6 +113,20 @@ func (h *URLHandler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]ha
 	return []handler.RawEntity{entity}, nil
 }
 
+// OnPoll sets a callback for the outcome of each fetch Watch makes, nil for a
+// success, a 304 included. A fetch ended by Watch's own context is not
+// reported. Call it before the first Watch; pages report concurrently.
+func (h *URLHandler) OnPoll(f func(rawURL string, err error)) { h.onPoll = f }
+
+// poll is one fetch of Watch, reported to onPoll.
+func (h *URLHandler) poll(ctx context.Context, rawURL, etag string) (*FetchResult, error) {
+	result, err := h.fetcher.Fetch(ctx, rawURL, etag)
+	if h.onPoll != nil && (err == nil || ctx.Err() == nil) {
+		h.onPoll(rawURL, err)
+	}
+	return result, err
+}
+
 // Watch implements handler.SourceHandler.
 // Returns nil, nil when watching is disabled. Otherwise starts a polling
 // goroutine and returns a channel of ChangeEvents.
@@ -135,7 +151,7 @@ func (h *URLHandler) pollLoop(ctx context.Context, rawURL string, interval time.
 	var lastETag string
 
 	// Initial fetch
-	result, err := h.fetcher.Fetch(ctx, rawURL, "")
+	result, err := h.poll(ctx, rawURL, "")
 	if err != nil {
 		h.logger.Warn("urlhandler: initial fetch failed", "url", rawURL, "error", err)
 	} else {
@@ -167,7 +183,7 @@ func (h *URLHandler) pollLoop(ctx context.Context, rawURL string, interval time.
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			result, err := h.fetcher.Fetch(ctx, rawURL, lastETag)
+			result, err := h.poll(ctx, rawURL, lastETag)
 			if err != nil {
 				h.logger.Warn("urlhandler: poll fetch failed", "url", rawURL, "error", err)
 				continue
