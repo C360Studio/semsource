@@ -1775,9 +1775,10 @@ cannot be upgraded in place. Consumers should read the
   `graph_search` lists the dependencies a version question names (#638),
   `doc_context` finds two lost decision records again (#847), applied Gradle
   scripts are read (#845), a failing S3 poll is reported (#462), an S3
-  source with watching off reaches `ready` (#957), the workbench keeps its page
-  while it refreshes (#475), every build prints one version and commit (#470), and
-  the wizards check a repository where it is typed (#498).
+  source with watching off reaches `ready` (#957), one file that does not parse no
+  longer marks the service degraded (#452), the workbench keeps its page while it
+  refreshes (#475), every build prints one version and commit (#470), and the
+  wizards check a repository where it is typed (#498).
 - `v1.0.0-beta.20` (**reset and re-ingest**; a config with two git sources of one
   remote repository on different branches no longer starts, #911): the eleventh
   SemEngine release, on SemEngine `v0.1.0-beta.1`. Rust is a code language
