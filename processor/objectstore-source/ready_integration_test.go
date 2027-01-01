@@ -33,9 +33,10 @@ func (acceptingStream) PublishToStreamWithMsgID(context.Context, string, []byte,
 
 // TestSeededSourceReachesReady runs the source beside the real source-manifest
 // component: /status reads ready once the source has seeded, whether it
-// watches or not (#957).
+// watches or not (#957), and it counts the object the source skipped (#954).
 //
 // spec: openspec/specs/ingestion-readiness/spec.md#Requirement: Ready means seeded
+// spec: openspec/specs/object-store-source/spec.md#Requirement: Per-source status is reported on the shared contract
 func TestSeededSourceReachesReady(t *testing.T) {
 	for _, tc := range []struct {
 		name, phase string
@@ -74,6 +75,7 @@ func TestSeededSourceReachesReady(t *testing.T) {
 			}
 			store := &memStore{objects: map[string][]byte{}, etags: map[string]string{}}
 			store.put("reports/a.md", "# Report\n\nA report.\n")
+			store.put("reports/scan.pdf", "%PDF")
 			c := &Component{
 				logger:     logger,
 				natsClient: client,
@@ -106,8 +108,14 @@ func TestSeededSourceReachesReady(t *testing.T) {
 				case <-time.After(20 * time.Millisecond):
 				}
 			}
-			if len(status.Sources) != 1 || status.Sources[0].Phase != tc.phase || status.Sources[0].EntityCount == 0 {
+			if len(status.Sources) != 1 {
+				t.Fatalf("%d sources, want 1", len(status.Sources))
+			}
+			if status.Sources[0].Phase != tc.phase || status.Sources[0].EntityCount == 0 {
 				t.Errorf("sources = %+v, want one %s source with entities", status.Sources, tc.phase)
+			}
+			if got := status.Sources[0].ObjectsSkipped["unsupported_format"]; got != 1 {
+				t.Errorf("/status counts %d unsupported objects, want 1 (#954)", got)
 			}
 		})
 	}
