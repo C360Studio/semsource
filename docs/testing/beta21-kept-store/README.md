@@ -71,9 +71,11 @@ alternating: `main` at `0503863e` against the fix at `cf41ec5c`.
 The first row shows that the timeout depends on the store or on chance, so 0 of 8 alone proves little; that no write is
 made is the stronger evidence.
 
-**Left out of the table:** 12 starts on a store copied while its structural index was still being built (1,207 of 11,284
-revisions after 300 s). NATS dropped SemSource's connection as a slow consumer and it exited with code 1 in 6 of 6
-starts of `main` and 3 of 6 of the fix. The fix wrote no body in any of its six.
+**Left out of the table:** 12 starts on a larger Go-only store (10,298 code bodies). NATS dropped SemSource's connection
+as a slow consumer and it exited with code 1 in 6 of 6 starts of `main` and 3 of 6 of the fix. This is a documented
+limit (#351), not a new one: the test starts NATS without [`configs/nats.conf`](../../../configs/nats.conf), so
+`max_pending` was the 64 MB default, and the shipped compose file sets 512 MB for this restart. These starts were not
+run again at 512 MB. The fix wrote no body in any of its six.
 
 ## Inputs
 
