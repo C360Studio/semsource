@@ -258,6 +258,14 @@ release needs a reseed.
   failures in `error_count`, and the cause in `last_error` as `WATCH_FAILED`. The
   next good poll clears both. The cause is fixed text, so no token or signed URL
   reaches the log or status.
+- **An `s3` source with watching off no longer holds status back** (#957). With one
+  configured, `/source-manifest/status` never reached `phase: "ready"`, so a
+  consumer that waits for it waited forever. The source now reports `idle` after
+  its first ingest.
+- **Status counts the objects an `s3` source skipped** (#954): `objects_skipped`,
+  new in the source's status entry, gives a count per reason for the last completed
+  poll, such as an unsupported format or an unreadable object. An object that
+  becomes readable leaves the count. Skips are not logged one by one.
 
 **Setup and operation**
 
@@ -271,6 +279,12 @@ release needs a reseed.
   `repo` both take a URL or an existing directory and ask again otherwise.
   `github.com/acme/widgets` is no longer written as a local path, and a path with
   `~` is refused.
+- **The workbench keeps your page while it refreshes** (#475). A background check no
+  longer replaces the sources with "Loading…", and a backend restart or a file save
+  no longer clears your search results and graph. A failed check shows a banner
+  over the last loaded data, and overall readiness reads "Unknown". The page now
+  keeps checking once everything is ready, every 30 seconds, so a later outage
+  shows. Results are not refreshed by a check, and a label says so.
 - **Every image in the Compose files is pinned by digest** (#471): Caddy, in the
   `ui` profile, is now `2.11.9`. The NATS command that `semsource init` prints
   starts 2.15.4 with the `max_pending` SemSource needs.
@@ -1745,9 +1759,10 @@ cannot be upgraded in place. Consumers should read the
   `v0.1.0-beta.2`. MCP replies are shorter and use short IDs (#935),
   `graph_search` lists the dependencies a version question names (#638),
   `doc_context` finds two lost decision records again (#847), applied Gradle
-  scripts are read (#845), a failing S3 poll is reported (#462), every build
-  prints one version and commit (#470), and the wizards check a repository where
-  it is typed (#498).
+  scripts are read (#845), a failing S3 poll is reported (#462), an S3
+  source with watching off reaches `ready` (#957), the workbench keeps its page
+  while it refreshes (#475), every build prints one version and commit (#470), and
+  the wizards check a repository where it is typed (#498).
 - `v1.0.0-beta.20` (**reset and re-ingest**; a config with two git sources of one
   remote repository on different branches no longer starts, #911): the eleventh
   SemEngine release, on SemEngine `v0.1.0-beta.1`. Rust is a code language
@@ -2084,7 +2099,9 @@ The list below is the shape up to the latest public tag, beta.21:
    `graph_search`. #500: `CheckSourceCollisions` covers `url-source`; URLs and S3
    prefixes compare literally. #845: `*.gradle` but `settings.gradle`; no
    `config.project` for a script. #462: `WATCH_FAILED` for `s3`; `error_count` holds
-   the poll failures since the last good poll. #470: version and commit come from
+   the poll failures since the last good poll. #957: an unwatched `s3` source reports
+   `idle`, not `ready`. #954: `objects_skipped` per source in status. #475: the
+   workbench polls every 30 s when ready, 10 s otherwise. #470: version and commit come from
    Go's own VCS stamp; the ldflags variable and the Docker `VERSION` argument are
    gone. Open: #803, #838, #844, #952, #639.
 2. `v1.0.0-beta.20` is the eleventh SemEngine release — **clean reseed, not in
