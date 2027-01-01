@@ -213,6 +213,11 @@
     {/if}
 
     <div class="search-state" aria-live="polite">
+      {#if response}
+        <p class="result-note">
+          Query results. Readiness checks do not refresh these results.
+        </p>
+      {/if}
       {#if loading}
         <div class="active-search">
           <p class="idle" role="status">
@@ -235,13 +240,13 @@
       {:else if response && response.deferred}
         <div class="truth-state" data-state="not_ready">
           <strong
-            >Index is {response.defer_reason
-              ? response.defer_reason.replaceAll("_", " ")
-              : "deferred"}</strong
+            >Last search was deferred{response.defer_reason
+              ? `: ${response.defer_reason.replaceAll("_", " ")}`
+              : ""}</strong
           >
           <p>
-            Code search has not reported a ready index, so this response is not
-            treated as empty.
+            Code search had not reported a ready index when it answered, so this
+            response is not treated as empty.
           </p>
         </div>
       {:else if response}
@@ -252,9 +257,6 @@
         {/if}
 
         {#if response.nodes.length > 0}
-          <p class="result-note">
-            Query results. Readiness checks do not refresh these results.
-          </p>
           <div class="result-layout">
             <div>
               <h3>Results</h3>

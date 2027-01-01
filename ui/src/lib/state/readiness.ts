@@ -47,12 +47,19 @@ export function deriveReadinessCoverage(
   };
 }
 
-/** Whether every advertised readiness signal is ready. */
+/**
+ * Whether the page has nothing left to wait for: every advertised signal and
+ * every supported query is ready. A signal that has not reported yet is left
+ * out of the coverage above, but the query that needs it says `not_ready`.
+ */
 export function isFullyReady(
   capabilities: WorkbenchCapabilities | null,
 ): boolean {
   return (
     capabilities !== null &&
-    deriveReadinessCoverage(capabilities.readiness).ready
+    deriveReadinessCoverage(capabilities.readiness).ready &&
+    Object.values(capabilities.queries).every(
+      (query) => query.availability !== "not_ready",
+    )
   );
 }

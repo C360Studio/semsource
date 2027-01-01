@@ -341,6 +341,7 @@ describe("GraphPanel", () => {
     },
   );
 
+  // spec: source-workbench / Readiness display refreshes
   it.each([
     [
       {
@@ -351,7 +352,7 @@ describe("GraphPanel", () => {
         nodes: [],
         truncated: false,
       },
-      /index is index not ready.*retained.*retry/i,
+      /last graph query was deferred: index not ready.*retained.*retry/i,
     ],
     [
       {
@@ -366,15 +367,28 @@ describe("GraphPanel", () => {
   ])(
     "renders a valid no-graph fusion envelope truthfully",
     async (value, message) => {
-      render(GraphPanel, {
-        capability: ready,
+      const props = {
         errorContract: "1",
         graphContract: "1",
         query: vi.fn().mockResolvedValue(parseFusionResponse(value)),
         rendererFactory: rendererFactory([]),
-      });
+      };
+      const view = render(GraphPanel, { capability: ready, ...props });
       await submitGraph();
       expect(await screen.findByRole("status")).toHaveTextContent(message);
+      for (const availability of ["not_ready", "ready"] as const) {
+        await view.rerender({
+          capability: { ...ready, availability },
+          ...props,
+        });
+        expect(screen.getByRole("status")).toHaveTextContent(message);
+        expect(
+          screen.getByText(
+            "Query results. Readiness checks do not refresh these results.",
+          ),
+        ).toBeInTheDocument();
+      }
+      expect(props.query).toHaveBeenCalledOnce();
       expect(
         screen.queryByRole("list", { name: /graph entities/i }),
       ).not.toBeInTheDocument();

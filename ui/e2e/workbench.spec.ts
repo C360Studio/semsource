@@ -986,3 +986,50 @@ test("a backend that returns as another project drops the old data", async ({
     0,
   );
 });
+
+for (const { signal, queryKey, button } of [
+  { signal: "semantic_index", queryKey: "code_search", button: "Search" },
+  {
+    signal: "structural_index",
+    queryKey: "graph_projection",
+    button: "Investigate graph",
+  },
+] as const) {
+  // spec: source-workbench / Readiness display refreshes
+  test(`checks fast until an unreported ${signal} unlocks its panel`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    // The index is enabled but has not published its status yet.
+    const missing = graphCapabilities();
+    missing.readiness[signal] = {
+      available: false,
+      ready: false,
+      state: "unknown",
+    } as never;
+    missing.queries[queryKey] = {
+      ...missing.queries[queryKey],
+      availability: "not_ready",
+      reason: {
+        code: "status_unavailable",
+        message: "Index readiness is unavailable",
+        retryable: true,
+      },
+    } as never;
+    const backend = await routeLiveBackend(page, missing);
+    await page.goto("/");
+    const submit = page.getByRole("button", { name: button, exact: true });
+    await expect(submit).toBeDisabled();
+
+    backend.document = graphCapabilities();
+    await page.clock.fastForward("00:11");
+    await expect(submit).toBeEnabled();
+    const checks = backend.capabilityRequests;
+
+    // Ready again: nothing at 20 seconds, one check at 30.
+    await page.clock.runFor(20_000);
+    expect(backend.capabilityRequests).toBe(checks);
+    await page.clock.runFor(11_000);
+    await expect.poll(() => backend.capabilityRequests).toBe(checks + 1);
+  });
+}

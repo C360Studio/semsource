@@ -117,9 +117,9 @@
       if (request.signal.aborted || current !== generation) return;
       if (response.deferred) {
         const reason = response.defer_reason
-          ? response.defer_reason.replaceAll("_", " ")
-          : "deferred";
-        queryNotice = `Graph index is ${reason}; existing graph state was retained. Retry when the index is ready.`;
+          ? `: ${response.defer_reason.replaceAll("_", " ")}`
+          : "";
+        queryNotice = `Last graph query was deferred${reason}. Existing graph state was retained. Retry when the index is ready.`;
         return;
       }
       if (!response.graph) {
@@ -260,10 +260,12 @@
         </p>
       {/if}
     </div>
-    {#if result.graph.nodes.length > 0}
+    {#if queryNotice || result.graph.nodes.length > 0}
       <p class="result-note">
         Query results. Readiness checks do not refresh these results.
       </p>
+    {/if}
+    {#if result.graph.nodes.length > 0}
       <GraphView
         graph={result.graph}
         {focusedHandles}

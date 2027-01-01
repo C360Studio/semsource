@@ -17,6 +17,12 @@
 
 - [x] 2.1 UI format, lint, check, unit and browser tests; `scripts/ateam test-spec --base origin/main`.
 
-## 3. Archive
+## 3. Review round 1
 
-- [ ] 3.1 Archive the change after the approving review record.
+- [x] 3.1 The results note covers every displayed answer (miss, empty and deferred included), and a deferral reads as the
+  last query's status.
+- [x] 3.2 The 10 second pace also applies while a supported query is `not_ready` and its signal has not reported.
+
+## 4. Archive
+
+- [ ] 4.1 Archive the change after the approving review record.

@@ -113,6 +113,7 @@ describe("SearchPanel", () => {
     expect(screen.queryByText("opaque-do-not-address")).not.toBeInTheDocument();
   });
 
+  // spec: source-workbench / Readiness display refreshes
   it("distinguishes an unready response from a ready empty response and renders misses", async () => {
     const search = vi
       .fn()
@@ -137,7 +138,7 @@ describe("SearchPanel", () => {
     await user.type(input, "first");
     await user.click(screen.getByRole("button", { name: "Search" }));
     expect(
-      await screen.findByText(/index is index not ready/i),
+      await screen.findByText(/last search was deferred: index not ready/i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/no code results/i)).not.toBeInTheDocument();
 
@@ -152,6 +153,42 @@ describe("SearchPanel", () => {
     await user.click(screen.getByRole("button", { name: "Search" }));
     expect(await screen.findByText(/no code results/i)).toBeInTheDocument();
   });
+
+  // spec: source-workbench / Readiness display refreshes
+  it.each([
+    ["miss", { misses: [{ query: "q", did_you_mean: ["other"] }] }, "other"],
+    ["empty", {}, /no code results/i],
+    [
+      "deferred",
+      { deferred: true, defer_reason: "index_not_ready" },
+      /last search was deferred/i,
+    ],
+  ])(
+    "keeps the results note on a %s answer after the index recovers",
+    async (_name, overrides, text) => {
+      const search = vi
+        .fn()
+        .mockResolvedValue(result({ nodes: [], misses: [], ...overrides }));
+      const props = { errorContract: "1", search };
+      const view = render(SearchPanel, { capability: ready, ...props });
+      await userEvent.type(screen.getByLabelText(/search code/i), "q");
+      await userEvent.click(screen.getByRole("button", { name: "Search" }));
+      await screen.findByText(text);
+      for (const availability of ["not_ready", "ready"] as const) {
+        await view.rerender({
+          capability: { ...ready, availability },
+          ...props,
+        });
+        expect(screen.getByText(text)).toBeInTheDocument();
+        expect(
+          screen.getByText(
+            "Query results. Readiness checks do not refresh these results.",
+          ),
+        ).toBeInTheDocument();
+      }
+      expect(search).toHaveBeenCalledOnce();
+    },
+  );
 
   it("keeps blank queries idle", async () => {
     const search = vi.fn();
