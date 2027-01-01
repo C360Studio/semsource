@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Capability } from "$lib/contracts/capabilities";
+  import { answerCaveats } from "$lib/contracts/caveats";
   import type { FusionNode, FusionResponse } from "$lib/contracts/fusion";
   import {
     isSameOriginRelativeHref,
@@ -7,6 +8,7 @@
     FusionSearchError,
     type CodeSearch,
   } from "$lib/api/search";
+  import AnswerCaveats from "./AnswerCaveats.svelte";
 
   const defaultSearch: CodeSearch = (href, query, errorContract, signal) =>
     searchCode(globalThis.fetch, href, query, errorContract, signal);
@@ -148,6 +150,21 @@
     query = suggestion;
   }
 
+  function deferralText(reason: string | undefined): string {
+    if (reason === "index_not_ready")
+      return "Code search had not reported a ready index when it answered, so this response is not treated as empty.";
+    if (reason === "all_seeds_unhydrated")
+      return "Matches were found but none could be read, so this response is not treated as empty.";
+    return "Code search withheld its answer, so this response is not treated as empty.";
+  }
+
+  function missingBodyText(node: FusionNode): string {
+    if (node.body_reason === "error") return "The body could not be read.";
+    if (node.body_reason === "not_found")
+      return "This lookup did not find the body.";
+    return "No source body was supplied.";
+  }
+
   function nodeLocation(node: FusionNode): string | null {
     if (!node.path) return null;
     return node.lines
@@ -217,6 +234,10 @@
         <p class="result-note">
           Query results. Readiness checks do not refresh these results.
         </p>
+        <AnswerCaveats
+          title="Limits of this answer"
+          caveats={answerCaveats(response)}
+        />
       {/if}
       {#if loading}
         <div class="active-search">
@@ -244,10 +265,7 @@
               ? `: ${response.defer_reason.replaceAll("_", " ")}`
               : ""}</strong
           >
-          <p>
-            Code search had not reported a ready index when it answered, so this
-            response is not treated as empty.
-          </p>
+          <p>{deferralText(response.defer_reason)}</p>
         </div>
       {:else if response}
         {#if response.truncated || response.paths_truncated}
@@ -294,7 +312,7 @@
                 {#if selected.body}
                   <pre><code>{selected.body}</code></pre>
                 {:else}
-                  <p class="unknown">No source body was supplied.</p>
+                  <p class="unknown">{missingBodyText(selected)}</p>
                 {/if}
               </article>
             {/if}

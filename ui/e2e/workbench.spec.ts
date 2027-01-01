@@ -987,6 +987,65 @@ test("a backend that returns as another project drops the old data", async ({
   );
 });
 
+// spec: source-workbench / Truthful evidence presentation
+test("@a11y a caveat stays with its answer across a readiness check", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const backend = await routeLiveBackend(page);
+  await page.route("**/code-context/search", (route) =>
+    route.fulfill({
+      json: {
+        ...searchResponse,
+        provenance: "lexical",
+        bodies_not_indexed: 3,
+        merge: {
+          honoured: false,
+          detail: "merged",
+          reason:
+            "request to graph.embedding.query.similar.with.a.long.subject.name.that.cannot.break: timeout",
+          code: "internal",
+        },
+      },
+    }),
+  );
+  await page.route("**/code-context/context", (route) =>
+    route.fulfill({
+      json: {
+        ...graphResponse,
+        unhydrated: [{ handle: "opaque-unread", reason: "error" }],
+      },
+    }),
+  );
+  await page.goto("/");
+  await investigate(page);
+
+  const searchLimits = page
+    .getByRole("region", { name: "Code search" })
+    .getByRole("note", { name: "Limits of this answer" });
+  const graphLimits = page
+    .getByRole("region", { name: "Graph drill-down" })
+    .getByRole("note", { name: "Limits of the graph shown" });
+  const expectLimits = async () => {
+    await expect(searchLimits).toContainText("the full text of 3 entities");
+    await expect(searchLimits).toContainText("Reason: request to graph");
+    await expect(graphLimits).toContainText("1 match could not be read");
+  };
+  await expectLimits();
+  const overflow = await horizontalOverflowReport(page);
+  expect(
+    overflow.documentWidth,
+    `horizontal overflow: ${JSON.stringify(overflow)}`,
+  ).toBeLessThanOrEqual(overflow.viewportWidth);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  backend.document = laggingCapabilities();
+  await page.clock.fastForward("00:31");
+  await expect(page.getByText("code_search is catching up")).toBeVisible();
+  await expectLimits();
+  await expectInvestigationKept(page);
+});
+
 for (const { signal, queryKey, button } of [
   { signal: "semantic_index", queryKey: "code_search", button: "Search" },
   {
