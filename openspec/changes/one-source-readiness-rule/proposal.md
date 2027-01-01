@@ -1,9 +1,8 @@
 # One rule for source readiness on status, capabilities and health
 
 Approved-by:
-Judged-by: codex (gpt-6.3-astra, medium) sha256:e26b3fa17a3c
 
-Track: design (adds two `ingestion-readiness` Requirements and modifies one in `source-workbench`; no gate file).
+Track: design (adds three `ingestion-readiness` Requirements and modifies one in `source-workbench`; no gate file).
 
 ## Why
 
@@ -13,7 +12,7 @@ capabilities calls the sources degraded and hides the source list from the workb
 restart. The source list is also hidden while sources seed, although it is configuration. The spec asks for this today.
 
 The phase alone would hide real failures. A failing git or s3 poll does not change it, and a failing url fetch
-sets only the count. The count has to go, so those failures need `last_error`.
+sets only the count; so does a code source whose folder is gone. The count has to go, so those need `last_error`.
 
 ## What Changes
 
@@ -22,8 +21,10 @@ sets only the count. The count has to go, so those failures need `last_error`.
 - A url source reports `last_error` while none of its pages can be fetched, and clears it when one can. The text names
   the host and a fixed cause or HTTP status, never the URL or the raw error. Its error count includes the pages
   failing now and falls when they recover.
-- The source list is always advertised as ready. The workbench's Sources card shows the reason, one line.
-- QUICKSTART's row on `error_count` says what a count without a `last_error` means.
+- A code source reports `last_error` while the periodic reindex of one of its folders fails, for example because the
+  folder was deleted or moved, and clears it after a pass without a failure. The text is the folder and a fixed cause.
+- The source list is always advertised as ready. The workbench's Sources card shows the reason. QUICKSTART follows.
+- Consumers: the workbench reads capabilities. Who reads the health envelope outside this repository is not verified.
 
 ## Decisions you are making by approving
 
@@ -36,20 +37,24 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **A url source is flagged only when all its pages fail (recommended).** One dead page among working ones would
   otherwise flag the source until someone removes it, the fault this issue is about. The price: that page shows only
   in status's error count and as a warning in the log at each poll. Showing both needs a status field per page.
+- **A code source that lost a folder is flagged (recommended).** Today its error count warns; without this it would read
+  as healthy. Alternative: list it below and file a follow-up; until then that failure is silent.
 
 ## What stays unreported in capabilities and health
 
-- Skipped files: code, docs, config and media that cannot be read or parsed. Status counts some; the log names them.
-- One dead page of a url source while another page can be fetched.
-- Code, unwatched docs and config sources retry a missing path for about four minutes without a `last_error`. The phase
-  is `seeding`, then `degraded` at the seed timeout, never `ready`. The error appears once the retries run out.
+Every failure after startup that raises only the count was traced per source type (design, Context). These stay so:
 
-So no `last_error` does not mean nothing was skipped. Entities lost on the way to the graph still degrade the phase.
+- Code, docs, config and media: a file that cannot be read or parsed. One bad file must not flag a source.
+- Any type: one item whose ID is too long or whose entity cannot be built. It is refused for good; the log names it.
+- Url: one dead page while another can be fetched. Decided above.
+- Code, config and unwatched docs: a missing path during the first four minutes or so, while the seed retries. The phase
+  is not `ready` then: `seeding`, and for a source configured at boot `degraded` at the seed timeout.
+
+Nothing reports these today either, not even the count: a config or media folder that disappears, and a code folder
+whose unmounted disk leaves an empty directory. Lost entities still degrade the phase.
 
 ## Non-goals
 
-- The aggregate phase, the seed timeout, and what other sources count or put in `last_error`.
+- The aggregate phase, the seed timeout, and what source types other than url and code put in `last_error`.
 - The url source's log lines, which already print the configured URL. Workbench polling and refresh is #475.
 - An s3 source with watching off never reaches `ready` (#957).
-
-Consumers: the workbench reads capabilities. Who reads the health envelope outside this repository is not verified.

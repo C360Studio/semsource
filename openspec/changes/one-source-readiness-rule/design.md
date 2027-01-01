@@ -20,6 +20,19 @@ At main 3750fb1f, and s3 at 2318894f:
 - `retry.Persistent` is 30 attempts with delays up to 10 s, about four minutes. Unwatched docs
   (`processor/doc-source/component.go:316-335`), config (`processor/cfgfile-source/component.go:254-272`) and code
   (`processor/ast-source/component.go:537-557`) retry inside it without setting `last_error`.
+- After startup, what raises only the count, by type. Runtime-added sources run the same components.
+
+  | Type | Whole source unreachable | Single items, count only |
+  | --- | --- | --- |
+  | Code | **Reindex of a folder fails** (`processor/ast-source/component.go:883-893`) | Files |
+  | Docs | Sets `last_error` within a minute when watched (`roots.go:294-302`) | Files, IDs |
+  | Config, media | Nothing is raised: they only receive file events | Entities, media IDs |
+  | Url | This change | One dead page |
+  | Git | Every failed poll sets `last_error` (`handler/git/handler.go:435-523`) | IDs |
+  | S3 | Every failed poll sets `last_error` | Entities |
+
+  Unwatched sources run nothing after the seed, except code with an explicit reindex interval. An entity refused or
+  lost by the publisher counts as loss and degrades the phase.
 - Every source sets its loss baseline once, at start (`seedLoss.Begin`), so loss after the seed also degrades the
   phase. Dropping the count hides no delivery loss.
 
@@ -57,11 +70,22 @@ The handler calls back after every fetch, as s3 does in #951: nil for success, i
 stop is not a failure. The component keeps the failing pages; `error_count` is the lifetime publish errors, plus the
 pages failing now, plus loss. The code is `WATCH_FAILED`, as for git and s3, also when the seed's own fetch failed.
 
-### D4. What the text may say
+### D4. A code source whose folder cannot be reindexed
+
+- **A (recommended).** The periodic pass already sees each folder's failure. It keeps the last one and clears it after a
+  pass in which no folder failed, in one function, as the s3 poll does. Any failing folder flags the source: unlike a
+  web page, a configured code folder that is gone is a fault to fix. A pass ended by a stop changes nothing.
+- B. Disclose it. The count, its only warning, loses its effect, so a deleted folder reads as healthy.
+
+The code is `WATCH_FAILED`. The error count stays a lifetime count.
+
+### D5. What the text may say
 
 A configured URL can hold credentials or a signed query, and an HTTP client error repeats the URL. The text is the
 host from the existing `weburl.ExtractDomain`, which leaves out user info, path and query, plus `HTTP <status>` or one
-fixed sentence. No URL redaction helper exists; the s3 helper parses store endpoints and errors and does not fit.
+fixed sentence. For a code folder it is the configured
+path, which the seed's error already names, and a fixed cause: it does not exist, permission denied, or it could not
+be read. No URL redaction helper exists; the s3 helper parses store endpoints and errors and does not fit.
 
 ## Risks / Trade-offs
 
@@ -69,9 +93,12 @@ fixed sentence. No URL redaction helper exists; the s3 helper parses store endpo
 - A url failure after the seed shows at the next status report, within 30 seconds.
 - The workbench stops polling once ready, so a failure that starts later shows after a reload (#475).
 
+- A file or directory that vanishes in the middle of a pass can fail it. The flag then lasts until the next pass, 60
+  seconds by default; today the count stays for the life of the process.
+
 ## Migration Plan
 
-None: no stored data and no configuration changes. The url part lands before the count is dropped.
+None: no stored data and no configuration changes. The url and code parts land before the count is dropped.
 
 ## Open Questions
 
