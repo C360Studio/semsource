@@ -15,7 +15,7 @@ read tools, over a different route, and that route's reply has not had the agent
 **Part 1 (pull request #966).** The search panel offers `code_context`, `code_search`, `doc_context`, `code_impact`,
 `graph_search` and `code_changes`. The browser calls them at `/mcp-gateway/mcp`, where agents call them. The form for each
 tool is built from the argument list the server sends to agents. One view shows any reply: every field, the exact
-text, its size and the arguments sent. The plain sentences about limits from #477 stay above it.
+text and the arguments sent. The plain sentences about limits from #477 stay above it.
 
 **Part 2 (a second pull request, which closes #925).** A result opens in the existing graph view.
 

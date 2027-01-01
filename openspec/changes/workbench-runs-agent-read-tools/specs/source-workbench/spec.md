@@ -190,7 +190,13 @@ caveat beside its results, miss or deferral for as long as that answer is shown.
 
 - **GIVEN** a result has no body and a `body_reason`
 - **WHEN** the reply is shown
-- **THEN** that result shows the supplied `body_reason`, and no body is invented
+- **THEN** show the supplied `body_reason` beside that result, explain `not_found` as “This lookup did not find the body.” and `error` as “The body could not be read.”, and invent no body
+
+#### Scenario: A version comparison lists every change but lacks bodies
+
+- **GIVEN** a `code_changes` reply without `truncated` has `omitted_bodies: 2` and `failed_bodies: 1`
+- **WHEN** the reply is shown
+- **THEN** a plain caveat says two bodies were skipped for size and one could not be read
 
 #### Scenario: An answer with nothing to report
 
@@ -202,7 +208,7 @@ caveat beside its results, miss or deferral for as long as that answer is shown.
 
 The open workbench SHALL re-check readiness, sources and project summary without a reload: every 10 seconds while not
 ready or after a failed check, otherwise every 30 seconds. Checks SHALL retain same-project data and panel state for
-unchanged routes and contracts. A not-ready graph panel SHALL refuse new queries; the search panel SHALL NOT. The
+unchanged routes and contracts. Block graph queries while not ready. Index lag alone SHALL NOT block tools. The
 overall-readiness banner SHALL reflect (or name) the dependencies it covers, never claiming readiness while one is
 building or the last check failed.
 
@@ -231,7 +237,7 @@ building or the last check failed.
 - **GIVEN** the search and graph panels show results
 - **WHEN** a check reports their capabilities as `not_ready` with the same route and contract
 - **THEN** both panels keep their results, and the graph panel shows the supplied reason and disables submit and retry
-- **AND** the search panel says which index is not ready and can still run a tool
+- **AND** the search panel names each lagging index, shows its supplied reason and can still run a tool
 - **AND** the graph panel's submit is enabled again after a check reports the capability ready
 - **AND** both panels always label displayed results “Query results. Readiness checks do not refresh these results.”
 

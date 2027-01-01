@@ -27,7 +27,7 @@ Probed against the real handler (go-sdk v1.6.1), in a throwaway test:
 | a cross-origin preflight | 405, no `Access-Control-Allow-Origin` |
 | a cross-origin POST as `text/plain` (no preflight) | 415 |
 
-So another site's page cannot call the endpoint from a visitor's browser, today or after this change.
+With the shipped defaults, a cross-origin browser tool POST needs a preflight that fails, and simple POST types are rejected. This is not server-side Origin validation.
 
 ## Goals / Non-Goals
 
@@ -71,18 +71,19 @@ Limit: an explicit empty `repository` cannot be sent from the form.
 
 ### D3. Not-ready indexes
 
-Run stays enabled. A line says which index is not ready and that an agent gets the same reply now. This changes #475's
+Run stays enabled for an advertised, ready MCP endpoint. Show each lagging index and its supplied reason. This changes #475's
 rule for the search panel only. Results still stay through readiness checks and keep their label.
 
 ### D4. One reply view
 
 - From top to bottom: tool and exact arguments sent; an error banner when `isError`; the limits sentences; every field in the
-  reply's own order; the exact text and its size in bytes.
+  reply's own order; the exact text.
 - A recursive component renders any JSON: fields as name and value, lists in order, multi-line text in a code block. Nothing
   is hidden, shortened, renamed or sorted. Text that is not JSON is shown as it is. Everything is rendered as text, never
   as HTML.
 - The sentences for `unhydrated`, `damaged_entities`, `bodies_not_indexed`, `excluded`, `merge`, `truncated` and `deferred`
   reuse `caveats.ts`, reading each field on its own, so a field they cannot read costs its sentence, never the reply.
+- Keep the current missing-body explanations. For `code_changes`, explain positive `omitted_bodies` and `failed_bodies` separately even when `truncated` is absent.
 
 ### D5. Opening a result (part 2)
 
@@ -116,5 +117,4 @@ Limit: a dependency's graph shows its facts and outgoing links, not who requires
 None. Rolling back the UI image restores the old panel. `/code-context/search` stays for other callers.
 
 ## Open Questions
-
 None beyond the proposal's decisions, each with its recommended option.
