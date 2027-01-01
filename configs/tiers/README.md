@@ -142,8 +142,9 @@ instruction itself.
 **Switching a running deployment to Tier 1:** a booted deployment keeps its retained composition until the
 file's `config_revision` exceeds the retained one, so raise `config_revision` with the switch or the
 retained Tier 0 wiring stays. No reseed is needed: graph-embedding embeds what the store already holds. Measured
-once, on SemEngine's repository ([record](../../docs/testing/semengine-beta2/README.md), #938): after the switch on a
-kept Tier 0 store, all 25,761 entities had an embedding and no entity ID changed, with a restart in the middle.
+once on each of SemEngine beta.2 ([record](../../docs/testing/semengine-beta2/README.md), #938) and beta.3
+([record](../../docs/testing/semengine-beta3/README.md), #962), on SemEngine's repository: after the switch on a kept
+Tier 0 store, all 25,761 entities had an embedding and no entity ID changed, with a restart in the middle.
 Semantic search is incomplete until `embedding.ready` is true.
 
 The URL must end in `/v1` (the client adds `/embeddings`), and a reply naming another model is refused.

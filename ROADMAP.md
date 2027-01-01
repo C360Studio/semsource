@@ -1,7 +1,7 @@
 # SemSource Roadmap
 
 SemSource is in **public beta**. The current public tag is `v1.0.0-beta.21`,
-the twelfth SemEngine release and the first on SemEngine `v0.1.0-beta.2`.
+the twelfth SemEngine release and the first on SemEngine `v0.1.0-beta.3`.
 **Reset the graph storage and re-ingest when you move to it.** A store kept from
 beta.20 starts, but keeps old document passages; one from an earlier beta also
 keeps wrong links. Use the
@@ -173,8 +173,8 @@ tracked in #683 until it is reached; of the band's three misses on beta.20,
 
 The twelfth SemEngine release. It closes the gaps the v1 gate measured on beta.20
 and starts the hardening for rc.1. The tag and its image digests will be recorded
-on #959. The SemEngine pin moves from `v0.1.0-beta.1` to `v0.1.0-beta.2` (#938). Go
-and the bundled NATS server stay at 1.27.5 and 2.15.4.
+on #959. The SemEngine pin moves from `v0.1.0-beta.1` to `v0.1.0-beta.3` (#938,
+#962). Go and the bundled NATS server stay at 1.27.5 and 2.15.4.
 
 **To upgrade from beta.20 or earlier**
 
@@ -337,29 +337,35 @@ the workbench's source list.
   Caddy, in the `ui` profile, is now `2.11.9`. The NATS command that `semsource init`
   and the "cannot connect to NATS" error print starts 2.15.4 with the `max_pending`
   SemSource needs.
-- **Switching a kept Tier 0 store to Tier 1 needs no reset** (#938): in one run, all
-  25,761 stored entities got an embedding. Raise `config_revision` with the switch.
+- **Switching a kept Tier 0 store to Tier 1 needs no reset** (#938, #962): in one run
+  on each SemEngine version, beta.2 and beta.3, all 25,761 stored entities got an
+  embedding, with a restart in the middle. Raise `config_revision` with the switch.
 - **From SemEngine `v0.1.0-beta.2`:** a key listing no longer leaves out an entity
   that is overwritten while it runs; it can now fail with an error where it used to
   return a short list. Reading a whole prefix is faster, and large Tier 1 seeds no
-  longer overflow the embedding watches. Its
-  [release notes](https://github.com/C360Studio/semengine/releases/tag/v0.1.0-beta.2)
-  ask nothing of a deployment coming from beta.1.
+  longer overflow the embedding watches
+  ([release notes](https://github.com/C360Studio/semengine/releases/tag/v0.1.0-beta.2)).
+- **From SemEngine `v0.1.0-beta.3`:** a crash (Go panic) while SemSource answers a
+  NATS request no longer stops the process. The log gets an error with the subject
+  and stack, and the caller gets an error reply. This was not provoked on SemSource.
+  The release's other fixes are for rule packs, which SemSource does not run
+  ([release notes](https://github.com/C360Studio/semengine/releases/tag/v0.1.0-beta.3)).
+  Neither SemEngine release needs a change to your config.
 
 **Checked before the tag**
 
-- *The gate's questions, on the build made for #935* (`739c279d`, not a release; the
-  mini, 2026-12-31 UTC, one run per leg). It scored 61 of 74 at Tier 0 and 60 at
+- *The gate's questions, on the build made for #935* (`739c279d` on SemEngine beta.2,
+  not a release; the mini, 2026-12-31 UTC, one run per leg). It scored 61 of 74 at Tier 0 and 60 at
   Tier 1 on the sem\* inventory (mark 60), 5 of 7 on the relationship band at both
   (mark 5) and 11 of 13 on the OSH inventory at both (mark 11), with no wrong claim.
   [Record](scripts/scorecard/results/SUMMARY-935-short-replies.md). OSH's last
   entry came from one more step in the question set, chosen with the answer key
   known, not from the product (#931).
-- *SemEngine beta.2* (#938, on the mini, 2026-12-30). The known-answer corpus at
+- *SemEngine beta.3* (#962, on the mini, 2026-12-31). The known-answer corpus at
   both tiers, an outage of the embedding service, and SemEngine's own repository
-  through Compose passed, in single runs. So did a separate 11-entity beta.1 store
-  started twice in place.
-  [Record](docs/testing/semengine-beta2/README.md).
+  through Compose passed, in single runs. So did a separate 11-entity beta.2 store
+  started twice in place. SemEngine's own Tier 1 search test scored the same as on
+  beta.2. [Record](docs/testing/semengine-beta3/README.md).
 - *A beta.20 store kept in place* (the mini, 2026-12-31, Tier 0, 1,037 entities, one
   run). A build of `main` started on it twice, ready in 16 seconds each time, with no
   error logged and the same code answer and entity ID.
@@ -368,8 +374,8 @@ the workbench's source list.
 **Known limits** (states checked 2026-12-31; all open except #936, whose
 measurement is finished)
 
-- The released image has not been graded; the gate table above is beta.20's. #959
-  regrades it.
+- The released image has not been graded, and no gate question was asked on SemEngine
+  beta.3 before the tag; the gate table above is beta.20's. #959 regrades it.
 - On 12 questions that name no symbol, an agent with SemSource found as much as one
   with a shell (95 and 94 of 101 entries) at 1.76 times the price and 2.14 times
   the bytes, on a build of `main` at Tier 0 before the reply cut (#936).
@@ -1812,7 +1818,7 @@ cannot be upgraded in place. Consumers should read the
 - `v1.0.0-beta.21` (**reset and re-ingest**; breaking for programs that read MCP
   replies by field, #935; two `url` or two `s3` sources that get one name for
   different locations no longer start, #500): the twelfth SemEngine release, on
-  SemEngine `v0.1.0-beta.2`. MCP replies are shorter and mostly use short IDs (#935),
+  SemEngine `v0.1.0-beta.3`. MCP replies are shorter and mostly use short IDs (#935),
   `graph_search` lists the dependencies a version question names (#638),
   `doc_context` finds two lost decision records again (#847), applied Gradle
   scripts are read (#845), a failing S3 poll is reported (#462), an S3 source with
@@ -2148,7 +2154,7 @@ The list below is the shape up to the latest public tag, beta.21:
 
 1. `v1.0.0-beta.21` is the twelfth SemEngine release — **clean reseed, not in
    place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
-   handles). SemEngine `v0.1.0-beta.2`, Go 1.27.5, nats-server 2.15.4, composition
+   handles). SemEngine `v0.1.0-beta.3`, Go 1.27.5, nats-server 2.15.4, composition
    generation still 11. A kept beta.20 store boots; passage ordinals past a
    document's new count are marked stale, except under a `watch: false` `docs`
    source (filesystem only; `s3` always sweeps). #847: passage target back from
