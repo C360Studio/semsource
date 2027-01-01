@@ -1,0 +1,11 @@
+{"name":"beta2_ready","passed":true,"detail":{"phase":"ready","total_entities":11}}
+{"name":"beta2_known_answer","passed":true,"detail":{"handle":"upgrade.semsource-2be4d2.src.golang.function.alpha-greet-go-Run","body":"func Run() string { return Greet() }","callee":["Greet"]}}
+{"name":"beta2_clean_exit","passed":true,"detail":{}}
+{"name":"beta3_first_ready","passed":true,"detail":{"phase":"ready","total_entities":11}}
+{"name":"beta3_first_known_answer","passed":true,"detail":{"handle":"upgrade.semsource-2be4d2.src.golang.function.alpha-greet-go-Run","body":"func Run() string { return Greet() }","callee":["Greet"]}}
+{"name":"beta3_first_clean_exit","passed":true,"detail":{}}
+{"name":"beta3_second_ready","passed":true,"detail":{"phase":"ready","total_entities":11}}
+{"name":"beta3_second_known_answer","passed":true,"detail":{"handle":"upgrade.semsource-2be4d2.src.golang.function.alpha-greet-go-Run","body":"func Run() string { return Greet() }","callee":["Greet"]}}
+{"name":"beta3_second_clean_exit","passed":true,"detail":{}}
+{"name":"beta3_first_same_identity","passed":true,"detail":{"handle":"upgrade.semsource-2be4d2.src.golang.function.alpha-greet-go-Run"}}
+{"name":"beta3_second_same_identity","passed":true,"detail":{"handle":"upgrade.semsource-2be4d2.src.golang.function.alpha-greet-go-Run"}}
