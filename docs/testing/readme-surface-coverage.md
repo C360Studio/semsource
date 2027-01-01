@@ -17,17 +17,13 @@ link to that guide unless a low-level subject is required for first-run usage.
 
 ## Current Blockers And Deliberate Gaps
 
-The former runtime WebSocket restart blocker, `semstreams#490`, is adopted in
-SemSource through `github.com/c360studio/semstreams v1.0.0-beta.144`.
-
-- Governed graph drill-down is adopted from SemStreams `v1.0.0-beta.153` (#533, PR #577).
-  `TestHTTPGraphProjectionCompatibility` covers the real fusion engine through
-  `POST /code-context/context` with `want: ["graph"]`; owned TypeScript/component tests cover strict
-  facts/edges/evidence parsing, opaque and explicit unresolved handles, graph-local truncation,
-  meaningful coherent nonzero revisions, stale-revision protection, classified errors, and
-  non-deletion for partial views. Desktop/narrow Sigma and accessibility tests cover the synchronized
-  renderer/navigator/detail surface; `task ui:smoke:dev` proves a non-intercepted Caddy-to-SemSource
-  graph request and response. GraphQL projection is deliberately outside this slice.
+- Governed graph drill-down: `TestHTTPGraphProjectionCompatibility` covers the real fusion engine through
+  `POST /code-context/context` with `want: ["graph"]`. Owned TypeScript and component tests cover strict
+  facts, edges and evidence parsing, opaque and explicit unresolved handles, graph-local truncation,
+  classified errors, and a new graph replacing the one on screen (#478). Desktop and narrow Sigma and
+  accessibility tests cover the synchronized renderer, navigator and detail surface; `task ui:smoke:dev`
+  proves a non-intercepted Caddy-to-SemSource graph request and response. GraphQL projection is
+  deliberately outside this slice.
 - Released-profile compatibility is covered by the first trusted `main` UI
   publication and release-smoke evidence. Revision
   `25b2816d14a147c1d6eb7b54e40668b51ba3574a` published and verified
@@ -46,14 +42,14 @@ SemSource through `github.com/c360studio/semstreams v1.0.0-beta.144`.
 | Exact tag-to-manifest/platform/label/local-`RepoDigest` verification | Manifest and local `RepoDigest` `sha256:43edacf62e7908681e7bedd193d1b18f3ebe8f3de438d417c6c091517020ea20`                                                | covered | Repeat for future trusted releases               |
 | Exact Compose-rendered and running-container pin proof               | Both `Config.Image` values matched the exact tag-plus-digest reference                                                                                   | covered | `latest` remains forbidden as release evidence   |
 | Success run URL/attempt evidence and failure diagnostics             | [Actions run 29693062800](https://github.com/C360Studio/semsource/actions/runs/29693062800), attempt 1; all six jobs green; released browser profile 6/6 | covered | Preserve diagnostics and evidence on future runs |
-| First immutable registry evidence                                    | [Evidence artifact 8444245976](https://github.com/C360Studio/semsource/actions/runs/29693062800/artifacts/8444245976)                                    | covered | Preserve exact reference in release evidence     |
+| First immutable registry evidence                                    | [Actions run 29693062800](https://github.com/C360Studio/semsource/actions/runs/29693062800); its evidence artifact is no longer downloadable             | covered | Preserve exact reference in release evidence     |
 
 ## Bootstrap And Compose
 
 | Surface                                                                   | Evidence                                                                                        | Status   | Follow-up                                                |
 | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------- |
 | `docker compose up`                                                       | Isolated `task core:smoke` probes the exact core service set, status, sources, GraphQL, and MCP | covered  | None                                                     |
-| `SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest> docker compose --profile ui up` | Trusted run 29693062800 verified the exact Compose-rendered and running-container reference     | covered  | Use a verified tag-plus-digest; `latest` is rejected     |
+| `SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest> docker compose --profile ui up` | Trusted run 29693062800 verified the exact Compose-rendered and running-container reference     | covered  | Use a verified tag-plus-digest; `task ui:smoke` rejects `latest`, plain Compose does not |
 | Explicit `docker-compose.ui-dev.yml` profile                              | `task ui:smoke:dev` passes the desktop and narrow Playwright projects                           | covered  | Local development only                                   |
 | Explicit `docker-compose.tier2-dev.yml` overlay                           | removed on semengine alpha.5 with the tier 2 configs; Tier 2 is semengine#485                   | n/a      | — |
 | `task ui:smoke`                                                           | Trusted `ui-release-smoke` job passed all 6 released-profile browser checks                     | covered  | Repeat for future trusted releases                       |
@@ -92,11 +88,11 @@ SemSource through `github.com/c360studio/semstreams v1.0.0-beta.144`.
 | `GET /source-manifest/status`                                                                   | `TestHandleStatus_GET`; e2e poll; UI Playwright assertion                        | covered | None                                                                                              |
 | `GET /source-manifest/health`                                                                   | `TestHandleHealth_Ready`; UI Playwright health assertion                         | covered | None                                                                                              |
 | `GET /source-manifest/capabilities`                                                             | Capability contract + real-NATS circuit tests                                    | covered | None                                                                                              |
-| `POST /supersession/versionDiff`                                                                | `TestIntegration_VersionDiff` NATS and HTTP route assertions                     | covered | None                                                                                              |
-| `GET /graph-gateway/graphql`                                                                    | `task core:smoke` ServiceManager route probe                                     | covered | None                                                                                              |
+| `POST /supersession/versionDiff` (port 8080 only; Caddy does not proxy it)                      | `TestIntegration_VersionDiff` NATS and HTTP route assertions                     | covered | None                                                                                              |
+| `GET /graph-gateway/graphql` answers 405, as the README says                                    | `task core:smoke` reaches the route; it does not assert the 405                  | partial | None                                                                                              |
 | `POST /graph-gateway/graphql`                                                                   | `task core:smoke` GraphQL-shaped POST assertion                                  | covered | None                                                                                              |
 | `POST /graphql` through UI profile                                                              | `test/ui/ui-profile.spec.mjs`                                                    | covered | None                                                                                              |
-| `GET /graphql` through UI profile                                                               | Caddy route is configured; no profile-level GET assertion                        | partial | Add only if the playground remains an advertised release surface                                  |
+| `GET /graphql` through UI profile answers 405                                                   | Caddy route is configured; no profile-level GET assertion                        | partial | None                                                                                              |
 | `GET /health` through UI profile                                                                | `test/ui/ui-profile.spec.mjs` health JSON assertion                              | covered | None                                                                                              |
 | `GET /metrics` through UI profile                                                               | `test/ui/ui-profile.spec.mjs` non-HTML successful response assertion             | covered | None                                                                                              |
 | `POST /code-context/context`, `/code-context/impact`, `/doc-context/context` through UI profile | `test/ui/ui-profile.spec.mjs` allowlist assertions                               | covered | Other fusion verbs are unit/integration-covered but not advertised here as profile-smoke coverage |
@@ -104,7 +100,7 @@ SemSource through `github.com/c360studio/semstreams v1.0.0-beta.144`.
 | `POST /mcp-gateway/mcp` through UI profile                                                      | `test/ui/ui-profile.spec.mjs` non-HTML/non-404 assertion                         | covered | Full MCP initialize/tools proof remains in `task core:smoke`                                      |
 | UI `/` and loaded `/_app/*` assets                                                              | `test/ui/ui-profile.spec.mjs` visible shell/search flow                          | covered | None                                                                                              |
 | Retired/unknown profile routes return JSON 404                                                  | `test/ui/ui-profile.spec.mjs` route rejection matrix                             | covered | Includes former SemTeams-style/product-placeholder paths                                          |
-| `ws://localhost:3000/graph` raw stream                                                          | Browser-native Playwright WebSocket open/close assertion through Caddy           | covered | None                                                                                              |
+| `ws://localhost:3000/ws` export                                                                 | Browser-native Playwright WebSocket open/close assertion through Caddy           | covered | None                                                                                              |
 
 ## MCP And Agent Tools
 

@@ -14,8 +14,8 @@ Run it beside one project or many. Each instance emits stable IDs, provenance, a
 downstream tools can inspect impact, compare versions, or build UI views without reverse-engineering
 the source files.
 
-> **Public beta (`v1.0.0-beta.10`).** See [ROADMAP.md](ROADMAP.md) for what's in the beta, the known
-> limitations, and what's coming next.
+> **Public beta.** See [ROADMAP.md](ROADMAP.md) for the current tag, what it ships, the
+> [known limits](ROADMAP.md#known-limits), and what's coming next.
 >
 > **Media sources (`image`/`video`/`audio`) are alpha at best.** They ingest
 > metadata-by-reference, but they have not been exercised recently and are not
@@ -91,11 +91,11 @@ See the [SETUP 03A migration contract](docs/testing/setup-03a/compatibility.md) 
 
 | Type     | What it indexes                                             | Watch                |
 | -------- | ----------------------------------------------------------- | -------------------- |
-| `ast`    | Go, TypeScript, Java, Python, Svelte, Rust, C, C++ symbols  | fsnotify             |
+| `ast`    | Go, TypeScript/JavaScript, Java, Python, Svelte, Rust, C, C++ symbols | fsnotify   |
 | `git`    | Commits, authors, branches                                  | polling              |
 | `repo`   | Full remote repo (clones and analyzes code + docs + config) | polling              |
-| `docs`   | Markdown, plain text                                        | fsnotify             |
-| `config` | go.mod, package.json, pom.xml, Dockerfile, etc.             | fsnotify             |
+| `docs`   | Markdown, AsciiDoc, plain text                              | fsnotify             |
+| `config` | go.mod, package.json, pom.xml, Gradle scripts, Dockerfile   | fsnotify             |
 | `url`    | HTTP/S pages                                                | configurable polling |
 | `s3`     | Document artifacts in an S3-compatible bucket               | prefix re-listing    |
 | `image`  | PNG, JPG, etc. (metadata + optional thumbnails) — *alpha*   | fsnotify             |
@@ -229,14 +229,19 @@ SEMSOURCE_UI_IMAGE=ghcr.io/c360studio/semsource-ui:<version>@sha256:<digest> \
 ```
 
 Layers the SemSource-owned project workbench and a Caddy reverse proxy on top of the unchanged core.
-The image reference must be an immutable tag-plus-digest release reference. The released path does
-not build UI source and needs neither a sibling checkout nor Node.js on the host.
+The image reference must be an immutable tag-plus-digest release reference; Compose does not check
+that, `task ui:smoke` does. Use the workbench of the same release as the core; this prints its digest:
+
+```bash
+docker buildx imagetools inspect ghcr.io/c360studio/semsource-ui:v<version>
+```
+
+The released path does not build UI source and needs neither a sibling checkout nor Node.js on the host.
 
 > **Breaking profile migration:** the `ui` flag previously built a sibling SemTeams checkout. It now
 > means the SemSource workbench. SemTeams owns its application packaging and connects to SemSource as
 > a consumer through the same HTTP, MCP, NATS, GraphQL, and governed graph contracts used by UI-free
-> deployments. The first immutable workbench registry artifact is published and verified for merged
-> `main` revision `25b2816d14a147c1d6eb7b54e40668b51ba3574a`; use the exact pin below.
+> deployments.
 
 CI publishes and verifies trusted workbench artifacts while keeping pull requests publication-free.
 Pull requests run locked UI quality/browser gates, a clean production-image build, and release
@@ -257,23 +262,6 @@ manifest, checks platform labels, pulls the exact `<tag>@sha256:<manifest-digest
 container image references equal that pin. `latest` is never acceptable release evidence, even with
 a digest. A successful run records the GitHub Actions run URL/attempt in its summary and evidence
 artifact; failures upload profile diagnostics.
-
-First trusted evidence:
-
-- exact image:
-  `ghcr.io/c360studio/semsource-ui:sha-25b2816d14a147c1d6eb7b54e40668b51ba3574a@sha256:43edacf62e7908681e7bedd193d1b18f3ebe8f3de438d417c6c091517020ea20`;
-- OCI version and full revision: `sha-25b2816d14a147c1d6eb7b54e40668b51ba3574a` and
-  `25b2816d14a147c1d6eb7b54e40668b51ba3574a`;
-- platforms: `linux/amd64` and `linux/arm64`;
-- observed local `RepoDigest`:
-  `ghcr.io/c360studio/semsource-ui@sha256:43edacf62e7908681e7bedd193d1b18f3ebe8f3de438d417c6c091517020ea20`;
-- Compose-rendered image and running container `Config.Image`: both the exact image above; and
-- [Actions run 29693062800, attempt 1](https://github.com/C360Studio/semsource/actions/runs/29693062800),
-  all six workflow jobs green, including `build-and-push` and `ui-release-smoke`, released-profile
-  browser 6/6, and
-  [evidence artifact 8444245976](https://github.com/C360Studio/semsource/actions/runs/29693062800/artifacts/8444245976).
-
-This is the completed successful trusted publication and release-smoke workflow evidence.
 
 | Service             | Port             | Description                                                               |
 | ------------------- | ---------------- | ------------------------------------------------------------------------- |
@@ -298,16 +286,11 @@ add or remove sources. The capability document advertises the endpoint as `queri
 "Open in graph" beside a code, document or configuration result shows that one entity in the graph view; commits, media,
 folders and repositories have no graph to open. A dependency's graph shows its own facts, not who requires it.
 
-The release candidate adopts the governed projection shipped for
-[SemStreams #533](https://github.com/C360Studio/semstreams/issues/533) in
-[`v1.0.0-beta.153`](https://github.com/C360Studio/semstreams/releases/tag/v1.0.0-beta.153). The
-workbench calls the existing `POST /code-context/context` route with `want: ["graph"]`, or
-`POST /doc-context/context` for a document or configuration entity opened from a result; there is no
-separate projection endpoint and GraphQL is not part of this slice. Returned handles remain opaque,
-and missing node details are shown as unresolved only when an explicit edge names that endpoint.
-Each new graph replaces the one on screen; a truncated graph says that some facts, relationships or
-evidence may be missing. Unit/component, desktop/narrow accessibility, and non-intercepted
-Caddy-to-SemSource smoke coverage prove the ready graph and valid no-graph states.
+The graph view calls `POST /code-context/context` with `want: ["graph"]`, or `POST /doc-context/context`
+for a document or configuration entity opened from a result; there is no separate projection endpoint, and
+the workbench does not use GraphQL. Returned handles remain opaque, and missing node details are shown as
+unresolved only when an explicit edge names that endpoint. Each new graph replaces the one on screen; a
+truncated graph says that some facts, relationships or evidence may be missing.
 
 Build and smoke the local `./ui` source explicitly:
 
@@ -660,22 +643,20 @@ routes, and compatibility notes live in the
 | `GET /source-manifest/status`       | Ingestion status with per-instance phases                               |
 | `GET /source-manifest/health`       | UI-compatible health envelope derived from source-manifest status       |
 | `GET /source-manifest/capabilities` | Versioned SemSource workbench discovery and readiness                   |
-| `POST /supersession/versionDiff`    | Changeset between two versions of a source (JSON `{project, from, to}`) |
+| `POST /supersession/versionDiff`    | Changeset between two versions of a source (JSON `{project, from, to}`); this port only, not through the `ui` profile's Caddy |
 
 The capability document is available from the UI-free core; it does not require the optional `ui`
 profile.
 It identifies its project scope as the configured deployment namespace, reports source, structural,
-and semantic readiness, and enumerates exact supported query/action routes. Implemented routes whose
-dependencies are still building are `not_ready`. Planned OKF, project-view, and governed graph
-projection capabilities are `unsupported` with machine-readable reasons rather than speculative
-links. Contract version 1 permits additive fields and map entries while preserving existing meanings.
+and semantic readiness, and enumerates exact supported query/action routes, `graph_projection` included. Implemented routes whose
+dependencies are still building are `not_ready`. OKF import, OKF export and project
+views are `unsupported`, each with a machine-readable reason. Contract version 1 permits additive fields and map entries while preserving existing meanings.
 
 ### GraphQL Gateway
 
-SemSource runs the graph gateway through the SemEngine ServiceManager. The live internal route is
-`/graph-gateway/graphql` on the ServiceManager HTTP API (`:8080`). Reach GraphQL from the host via the
-`ui` profile, where Caddy exposes the operator-facing route at `http://localhost:3000/graphql` (see
-[UI profile](#ui-profile--add-the-semsource-workbench)).
+SemSource runs the graph gateway through the SemEngine ServiceManager, at `/graph-gateway/graphql` on
+the HTTP API (`:8080`). With the [`ui` profile](#ui-profile--add-the-semsource-workbench), Caddy also
+serves it at `http://localhost:3000/graphql`.
 
 | Endpoint                      | Description                                             |
 | ----------------------------- | ------------------------------------------------------- |
@@ -693,7 +674,7 @@ The status endpoint reports aggregate and per-source lifecycle:
 | --------------- | ---------------------------------------------- |
 | `seeding`       | Initial ingest in progress                     |
 | `ready`         | All sources completed initial ingest           |
-| `degraded`      | Seed timeout fired before all sources reported |
+| `degraded`      | The seed timeout fired before all sources reported, a source is `errored`, or a seed lost entities (`seed_lost` above 0) |
 
 | Source Phase | Meaning                   |
 | ------------ | ------------------------- |

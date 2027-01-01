@@ -337,7 +337,8 @@ type coverageRow struct {
 const goCallableNote = goValueUseNote + " " + goCrossRepoNote + " " + goOneShotNote
 
 // The Rust notes: what the hand resolver never links, by kind (rust-parser,
-// #681). #800 is the open trial of a type-checked index.
+// #681). #800, closed 2026-12-29 as not planned, proposed a type-checked index;
+// #822, closed with it, a link for the generic-method case.
 const (
 	rustCallableNote = "This index links a Rust function only to calls whose path names it: f(), module::f(), " +
 		"Type::f(), Self::f(), and self.m() on a method of the type itself. It never links a call on any other " +
@@ -353,8 +354,8 @@ const (
 const rustNotesTest = "TestImpactDependentsRustSeedsCarryNotes"
 
 // The TypeScript, JavaScript and Svelte notes, one set for all three: a Svelte
-// script runs the TS resolver (language-coverage-notes D1). #799 is the open
-// trial of a type-checked index.
+// script runs the TS resolver (language-coverage-notes D1). #799, closed
+// 2026-12-29 as not planned, proposed a type-checked index.
 const (
 	scriptCallableNote = "This index links a TypeScript, JavaScript or Svelte function only to calls inside a function's body " +
 		"that name it: f() on a function of the same file or one imported from a module in the same tree, " +
@@ -380,8 +381,8 @@ const (
 	scriptNotesTest = "TestImpactDependentsScriptSeedsCarryNotes"
 )
 
-// The Java notes (language-coverage-notes D1). #801 is the open trial of a
-// type-checked index.
+// The Java notes (language-coverage-notes D1). #801, closed 2026-12-29
+// as not planned, proposed a type-checked index.
 const (
 	javaCallableNote = "This index links a Java method or constructor only to calls whose receiver it can read from a " +
 		"declaration: m() and this.m() in its own class or a subclass, x.m() on a declared parameter, local " +
@@ -400,8 +401,8 @@ const (
 	javaNotesTest = "TestImpactDependentsJavaSeedsCarryNotes"
 )
 
-// The Python notes (language-coverage-notes D1). #802 is the open trial of a
-// type-checked index.
+// The Python notes (language-coverage-notes D1). #802, closed 2026-12-29
+// as not planned, proposed a type-checked index.
 const (
 	pythonCallableNote = "This index links a Python function only to calls inside a function's body that name it: f() on a " +
 		"function of the same module or one imported from a module in the same tree, m.f() through an " +

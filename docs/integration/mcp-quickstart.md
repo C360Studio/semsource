@@ -9,8 +9,9 @@ port `8080`.
 
 ## 1. Bring up SemSource
 
-The bundled compose stack gives you a working, semantically-searchable graph in one command (tier-1
-semantic search out of the box — see the [Docker Compose](../../README.md#docker-compose) section):
+The bundled compose stack gives you a working, searchable graph in one command (Tier 0 word search; semantic
+search is opt-in [Tier 1](../../configs/tiers/README.md#tier-1--semantic-semembed--opt-in)). See the
+[Docker Compose](../../README.md#docker-compose) section:
 
 ```bash
 # Index the current directory; publishes the MCP gateway on :8080
@@ -25,7 +26,7 @@ curl -s http://localhost:8080/source-manifest/status | jq '{phase, index: .index
 ```
 
 `phase: "ready"` means every configured source has finished its initial seed (during seeding you
-will see `phase: "seeding"`); `index.ready` and `embedding.ready` are the structural and semantic
+will see `phase: "seeding"`); `index.ready` and `embedding.ready` are the structural and search
 catch-up signals described below.
 
 `doc_links` reports the doc-to-code links owed for sources indexed once (`watch: false`, no
@@ -101,11 +102,11 @@ an agent point SemSource at new sources at runtime; `source_status` is the readi
 |------|-----------|-------|
 | `code_context` | Understand a symbol — resolved definition, verbatim body, callers **and** callees. | Structural. Gate on `phase: "ready"` and `index.ready`. |
 | `code_impact` | See the reverse-dependency closure — what breaks if you change this symbol. Pages every direct dependent (callers, subclasses, implementers, referrers, embedders) alongside the counts, production before tests, each with its handle and repository. It returns no body: pass a handle to `code_context` for that. `offset`/`limit` (1-100, default 25) and `next_offset` read the rest. | Structural. Answers what grep can't. Symbol lookup is byte-exact on the name. Graphs indexed before v1.0.0-beta.6 gain Go cross-package edges on their next reindex. |
-| `code_search` | Semantic / natural-language search over code (*"where is the retry-with-backoff logic"*). | Semantic. Reliable once `embedding.ready`. |
+| `code_search` | Natural-language search over code (*"where is the retry-with-backoff logic"*), and exact string literals in Go, TypeScript, JavaScript and Svelte. | By shared words at Tier 0, by meaning too at Tier 1. Exact literals are kept up to 200 bytes each and 64 per symbol; in other languages a literal is found only by its words. Reliable once `embedding.ready`. |
 | `code_changes` | See what changed between two versions of a source — added/removed/changed symbols with before/after bodies. Args: `project`, `from`, `to`. | Structural. A rename shows as remove + add. Same-named symbols of one file (`Get` on two types) are separate entries: tell them apart by `from_id` and `to_id`, not by name and path. Java and C++ overloads carry a short code for their parameters at the end of the ID, and a change to that code also shows as remove + add. Java leaves generic arguments out of the code, so `List<String>` to `List<Integer>` stays one entry; C++ takes the parameter list as written apart from spacing, so renaming a parameter is enough. |
 | `doc_context` | Get the intended design from prose — READMEs, ADRs, docs — not just the code. Returns headings; pass a handle back for that passage's text. | Structural over the doc graph. |
 | `graph_search` | Ask a corpus-wide thematic question across **all** entity types (*"how does readiness gating work"*). Returns a ranked match list — IDs, labels, relevance — to follow up on with `code_context`. | Substrate graph query. A router, not a content tool: it ranks so you know what to read. Every result carries a `retrieval` block saying how far the answer escalated. A question about versions or dependencies (*"what version of nats.go does each repository use"*) also lists up to 12 dependencies it names after the ranked rows; `dependency_matches` says how many matched, or that the list could not be read. |
-| `source_status` | Check readiness: ingest phase, per-source counts, `index` (structural) + `embedding` (semantic). | Poll this before trusting a miss. |
+| `source_status` | Check readiness: ingest phase, per-source counts, `index` (structural) + `embedding` (search: the word index, and the embeddings at Tier 1). A git source's `head_commit` and `last_fetch_at` can trail a fetch by up to 30 seconds. | Poll this before trusting a miss. |
 | `add_source` | Persist a new source (repo/git/docs/config/url) for the next application boot. | Path sources must be an absolute path under an allowlisted root, and are checked again at every start. |
 | `remove_source` | Deregister a source by handle. | Persists removal for next boot; current ingestion continues until restart and existing graph data is retained. |
 
@@ -120,7 +121,7 @@ work too. In `code_impact`, a `note` reading "Same as <ID>." means that symbol's
 
 ### Readiness is honest — gate on it
 
-SemSource reports **honest readiness** (semstreams ADR-066). A miss is a genuine absence only when both
+SemSource reports **honest readiness**. A miss is a genuine absence only when both
 hold:
 
 1. `source_status.status.phase` is `"ready"`: every configured source has finished its initial seed.
@@ -132,8 +133,8 @@ what was written so far. A miss then may simply be not-yet-ingested. In practice
 
 - **Structural queries** (`code_context`, `code_impact`, byName) are reliable once the phase is `"ready"`
   and `source_status.index.ready` is `true`. The structural index catches up fast, before embeddings finish.
-- **`code_search`** quality tracks `source_status.embedding.ready` — the semantic pipeline catches up
-  after the structural index (first-index embedding is CPU-heavy; see
+- **`code_search`** quality tracks `source_status.embedding.ready` — the search index catches up
+  after the structural index (at Tier 1 the first embedding is CPU-heavy; see
   [`configs/tiers/README.md`](../../configs/tiers/README.md)).
 - **`lag`** on either index is a revision watermark (`target_revision` minus `indexed_revision`), not the
   work remaining. It counts revisions that need no work, and can hold still while work lands and then close
@@ -170,6 +171,6 @@ Expect the nine tool names above.
 
 ## Related
 
-- [Docker Compose bringup](../../README.md#docker-compose) — the one-command tier-1 MVP stack.
+- [Docker Compose bringup](../../README.md#docker-compose) — the one-command Tier 0 stack.
 - [Query tiers](../../configs/tiers/README.md) — what `code_search` quality depends on (BM25 vs semembed).
 - [M5 consumer integration](m5-consumer-integration.md) — status gating and the NATS/GraphQL query surfaces.

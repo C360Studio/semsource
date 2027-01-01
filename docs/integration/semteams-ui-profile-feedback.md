@@ -10,8 +10,8 @@
 SemTeams now owns its application packaging and consumes SemSource through the
 unchanged UI-free HTTP, MCP, NATS, GraphQL, and governed graph contracts. The
 current SemSource profile contract lives in the
-[`add-opt-in-source-workbench`](../../openspec/changes/add-opt-in-source-workbench/)
-change. Future SemTeams application findings belong in the SemTeams repository.
+[`ui-profile`](../../openspec/specs/ui-profile/spec.md) and
+[`source-workbench`](../../openspec/specs/source-workbench/spec.md) specs. Future SemTeams application findings belong in the SemTeams repository.
 
 This note originally tracked findings from validating SemSource's
 `docker compose --profile ui` against the SemTeams UI checkout. It was an

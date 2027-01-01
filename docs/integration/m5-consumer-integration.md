@@ -33,7 +33,7 @@ Source Processors → graph.ingest.entity → graph-ingest → ENTITY_STATES KV
                     → graph.query.sourceSummary    (SemSource source summary)
                     → graph.query.relationships    (traverse the graph)
                     → graph.query.pathSearch       (path queries)
-                    → /graphql                     (rich queries; host access via ui profile :3000)
+                    → /graphql                     (rich queries; see GraphQL Gateway below)
 ```
 
 ## Gating on Readiness
@@ -97,7 +97,7 @@ The status response is a JSON object:
 |-------|---------|
 | `seeding` | Initial ingest in progress |
 | `ready` | All sources completed initial ingest |
-| `degraded` | Seed timeout fired before all sources reported |
+| `degraded` | The seed timeout fired before all sources reported, a source is `errored`, or a seed lost entities (`seed_lost` above 0) |
 
 ### Per-source phases
 
@@ -148,17 +148,12 @@ predicate, and source-summary subjects are served by `source-manifest`.
 > entity-ID format, per-domain counts, predicate schema — use **`graph.query.sourceSummary`** or the
 > unchanged `GET /source-manifest/summary`.
 
-**Namespace note.** `graph.query.*` is a SemStreams-owned namespace. The four SemSource subjects
+**Namespace note.** `graph.query.*` is a SemEngine-owned namespace. The four SemSource subjects
 above (`status`, `sources`, `predicates`, `sourceSummary`) name SemSource concepts the substrate does
 not define, so none is contested at the pinned target — and an automated gate now fails CI if any
 SemSource subscription overlaps the declared substrate query surface. They are deliberately left in
 place: they are working documented contracts, and renaming them would be a breaking change bought for
 tidiness rather than correctness.
-
-Compatibility note: SemStreams beta.144 still routes GraphQL `capabilities` queries to
-`graph.query.capabilities`, but the beta.144 graph-query handler table does not register that
-responder. SemSource should not be treated as advertising that subject until the upstream
-route/responder contract is aligned.
 
 ### Fused code_context / doc_context (agent consumers)
 
@@ -181,12 +176,12 @@ Use HTTP as a fallback when NATS is not directly accessible:
 
 ## GraphQL Gateway
 
-A GraphQL interface is served by the `graph-gateway` component through the SemStreams
-ServiceManager route `/graph-gateway/graphql`. Reach GraphQL from the host via the `ui`
-profile, where Caddy exposes the same-origin operator route on `:3000`:
+A GraphQL interface is served by the `graph-gateway` component through the SemEngine
+ServiceManager. It accepts `POST` only:
 
 ```
-GET/POST http://localhost:3000/graphql      # docker compose --profile ui up
+POST http://localhost:8080/graph-gateway/graphql   # the core HTTP port
+POST http://localhost:3000/graphql                 # the same route, with docker compose --profile ui up
 ```
 
 Inside the Docker network, use `http://semsource:8080/graph-gateway/graphql`. This is the
@@ -234,7 +229,7 @@ subject-taxonomy concern behind it is tracked upstream as [semstreams#1143](http
 3. Use `graph.query.entity` to resolve entities by 6-part ID.
 4. Use `graph.query.batch`, `graph.query.prefix`, and `graph.query.summary` for bulk context loading.
 5. Use `graph.query.relationships` to traverse edges between entities.
-6. Use `/graphql` (host access via the `ui` profile on `:3000`) for complex multi-hop queries.
+6. Use GraphQL for complex multi-hop queries.
 
 SemSpec's own processors (`source-ingester`, `ast-indexer`, `repo-ingester`, `web-ingester`)
 continue publishing to their own `graph.ingest.entity` subject independently. SemSource graph
