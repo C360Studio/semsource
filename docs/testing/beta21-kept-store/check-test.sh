@@ -18,8 +18,8 @@ stub "$tmp/bin/nc" '[ "$3" = 24222 ] && [ "$CASE" != nats ]'
 stub "$tmp/bin/sleep" '/bin/sleep 0.01'
 stub "$tmp/bin/curl" 'case "$*" in
   *status*) [ -e "$UP" ] || exit 7; [ "$CASE" = words ] && w=false || w=true; [ "$CASE" = ready ] && echo "{\"phase\":\"seeding\"}" || echo "{\"phase\":\"ready\",\"index\":{\"ready\":true},\"embedding\":{\"ready\":$w}}";;
-  *code-context*) n=$(cat "$COUNT" 2>/dev/null || echo 0); echo $((n+1)) >"$COUNT"; [ "$CASE" = "cmp$n" ] && b=other || b=same; echo "{\"nodes\":[{\"handle\":\"h\",\"body\":\"$b\"}]}";;
-  *doc-context*) [ "$CASE" != rows ] || { echo "{\"nodes\":null}"; exit; }; echo "{\"nodes\":[{\"handle\":\"o.p.watched.a\"}]}";;
+  *code-context*) case "$CASE" in code-empty) echo "{\"nodes\":[]}"; exit;; code-nobody) exit;; code-blank) echo "{\"nodes\":[{\"handle\":\"h\"}]}"; exit;; esac; n=$(cat "$COUNT" 2>/dev/null || echo 0); echo $((n+1)) >"$COUNT"; [ "$CASE" = "cmp$n" ] && b=other || b=same; echo "{\"nodes\":[{\"handle\":\"h\",\"body\":\"$b\"}]}";;
+  *doc-context*) case "$CASE" in rows-null) echo "{\"nodes\":null}"; exit;; rows-empty) echo "{\"nodes\":[]}"; exit;; rows-nobody) exit;; esac; echo "{\"nodes\":[{\"handle\":\"o.p.watched.a\"}]}";;
 esac'
 pids=()
 case_(){ run "$@" & pids+=($!); } # the cases share nothing, so they run together
@@ -43,7 +43,8 @@ case_ start 125 "$own" 'files:'
 case_ nats 1 "$own" 'NATS did not answer'
 case_ ready 1 "$own" 'beta20 not ready'
 case_ words 1 "$own" 'beta20 not ready'
-case_ rows 5 "$own" 'Cannot iterate over null'
+for c in code-empty code-nobody code-blank; do case_ $c 1 "$own" 'beta20: no code answer'; done # no rows, an empty HTTP body, no body text
+for c in rows-null rows-empty rows-nobody; do case_ $c 1 "$own" 'beta20: no document rows'; done
 case_ passages 1 "$own" 'beta20 ready after'
 case_ stale 1 "$own" 'main1: the watched source'
 case_ cmp1 1 "$own" 'beta20.code.*differ'

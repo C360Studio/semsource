@@ -190,10 +190,12 @@ digests will be recorded on #959. The SemEngine pin moves from `v0.1.0-beta.1` t
    beta.21 for every `beta.13` in its recipe. The recipe is for the bundled NATS: it
    validates the config, then removes only the project's `nats-data` volume. With an
    external NATS, give SemSource fresh, empty storage there instead.
-4. **Wait** for `/source-manifest/status` to report `phase: "ready"`,
-   `index.ready: true` and `embedding.ready: true`. At Tier 0 `embedding` is the word
-   index. Until it is ready, `doc_context`, `code_search` and `graph_search` can
-   answer with nothing.
+4. **Wait** for `/source-manifest/status` to report `phase: "ready"` and
+   `index.ready: true`. With search on, which is the default, wait for
+   `embedding.ready: true` too: at Tier 0 it is the word index, and until it is ready
+   `doc_context`, `code_search` and `graph_search` can answer with nothing. With
+   `graph.lexical_search: false`, as in `tier0-foundation.json`, it never turns true
+   and its `state` is `disabled`: do not wait for it.
 5. **Look up every saved entity handle again.** The fresh store has a new platform
    identity, the second segment of every full ID.
 
@@ -374,7 +376,7 @@ the workbench's source list.
 - *A beta.20 store kept in place* (the mini, 2027-01-01, Tier 0, 1,037 entities, two
   runs). A build of `main` on SemEngine beta.3 started on it twice in each, with no
   error logged and the same code answer and entity ID. It was ready in 6 to 10
-  seconds, but in 35 on one start, where the word index had to read a passage again.
+  seconds, and in 35 on one start (see the known limits).
   [Record](docs/testing/beta21-kept-store/README.md).
 
 **Known limits** (states checked 2027-01-01; all open except #936, whose
@@ -386,6 +388,11 @@ measurement is finished)
   with a shell (95 and 94 of 101 entries) at 1.76 times the price and 2.14 times
   the bytes, on a build of `main` at Tier 0 before the reply cut (#936).
   [Record](scripts/scorecard/results/SUMMARY-936-no-name-questions.md).
+- On a start with a kept store, `embedding.ready` can come about 30 seconds late. SemSource
+  stores every document passage again at each start, and a read by the word index that
+  overlaps such a write waits 10 seconds and is repeated later. The status says not
+  ready until then. It is not new in SemEngine beta.3.
+  [Record](docs/testing/beta21-kept-store/README.md#a-slow-first-start).
 - A Gradle file saved half-finished, with a block, comment or quote left open, can
   mark live dependencies removed until the next good save.
 - TypeScript calls do not link across repositories (#803).

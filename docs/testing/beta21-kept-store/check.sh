@@ -60,8 +60,10 @@ start(){ # LABEL BINARY WANT_STALE
   done
   [ -n "$settled" ] || { echo "$1: the watched source's leftovers were not all marked stale"; exit 1; }
   jq -c --arg l "$1" '{label:$l,entities,docs,config:(.types|with_entries(select(.key|test("config\\."))))}' "$R/$1.json"
-  ask code-context '{"query":"Run","want":["body"],"budget":{"max_nodes":1}}' | jq -c '[.nodes[]|{handle,body}]' | tee "$R/$1.code"
-  ask doc-context '{"query":"how does a reset keep the sources in the config file","want":["body"],"budget":{"max_nodes":40}}' | tee "$R/$1.docs" | jq -r '.nodes[].handle' | sort >"$R/$1.hits"
+  ask code-context '{"query":"Run","want":["body"],"budget":{"max_nodes":1}}' | tee "$R/$1.answer" |
+    jq -ce '[.nodes[]|select(.handle and .body)|{handle,body}]|select(length>0)' | tee "$R/$1.code" || { echo "$1: no code answer"; exit 1; }
+  ask doc-context '{"query":"how does a reset keep the sources in the config file","want":["body"],"budget":{"max_nodes":40}}' | tee "$R/$1.docs" |
+    jq -re '.nodes[].handle' | sort >"$R/$1.hits" || { echo "$1: no document rows"; exit 1; }
   jq -r '.past_ids[]?' "$R/$1.json" | sort | comm -12 - "$R/$1.hits" >"$R/$1.leftover"
   echo "doc_context: $(wc -l <"$R/$1.hits") rows, $(wc -l <"$R/$1.leftover") leftover"
   cut -d. -f3 "$R/$1.leftover" | sort | uniq -c

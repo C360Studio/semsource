@@ -21,11 +21,30 @@ dependency of a Gradle script that beta.20 did not read (#845).
 
 ## A slow first start
 
-On its first start `main` logged one warning: the word index's read of one passage's text from the object store timed
-out after about 10 s (`read pipe: i/o timeout`). The index read it again 30 s after its start and was then ready. Until
-then the status said `embedding.ready: false`, and the answers afterwards were complete. Of three first starts on
-SemEngine beta.3, one was ready in 10 s, this one took 35 s, and one was stopped while the index stood still at a similar
-point. No second start and neither start on beta.2 logged it. The cause is not known.
+On its first start `main` logged one body-read warning: the word index's read of one passage from the object store timed
+out after about 10 s. The index read it again 30 s after its start and was then ready. Until then the status said
+`embedding.ready: false`; afterwards the answers were the same `Run` handle and body, and 40 document rows with eight
+leftovers.
+
+**It is not new in SemEngine beta.3, and our own start sets it off.** First starts on one beta.20 store, restored before
+each, builds alternating, 2027-01-01 (the logs are kept on the mini, not here):
+
+| Build | Starts with a read timeout | Word index ready |
+| --- | --- | --- |
+| `0dc57b41`, SemEngine beta.2 | 2 of 8 | 5 to 6 s, or 35 s after a timeout |
+| `af7884ee`, SemEngine beta.3, which differs only by the pin | 5 of 8, then 4 of 8 | the same |
+| `af7884ee` that does not store an unchanged passage again | 0 of 8, alternating with the 4 of 8 | 5 to 6 s |
+
+These counts are too small to say whether the rate differs between beta.2 and beta.3; the code of this path does not.
+
+- *What the read waits on.* nats.go v1.56.0 looks the object up (`jetstream/object.go:852`) and then subscribes to its
+  chunks (`:947`). A second write of the same name in between deletes those chunks (`:803`), so nothing arrives and the
+  read waits until its deadline. Alone, 400 of 400 reads of one object succeeded; while the same bytes were written again
+  and again, 15 of 327 waited out their deadline.
+- *Who writes.* SemSource stores every document passage again at each start, changed or not (`handler/doc/entities.go:500`),
+  as beta.20 does. This test has the same documents in two sources, so each passage is written twice.
+- *Why 35 s.* The word index allows 10 s for a read, then leaves that store alone until its next 30 s pass
+  (SemEngine `graph/entitytext/body.go:17`, `processor/graph-lexical/bodies.go:13`).
 
 ## Inputs
 
@@ -46,7 +65,7 @@ stops under 11 GiB of free disk or when any container runs, writes to a new `run
 container it created, by ID, with that container's anonymous volume.
 
 [`console.txt`](console.txt) is the output of the recorded run without its first line, the folder name. The script fails
-on a timeout, leftovers that are never all marked stale, a failed or empty read and a changed answer.
+on a timeout, leftovers that are never all marked stale, a failed or empty answer and a changed answer.
 [`check-test.sh`](check-test.sh) shows that with stubs, and that only the created container is removed.
 
 ## Earlier runs
@@ -58,6 +77,8 @@ on a timeout, leftovers that are never all marked stale, a failed or empty read 
   index is `embedding.ready` in the status. The script now waits for it too, and the upgrade note asks users to.
 - *2027-01-01, same binaries, complete:* the same counts, ready in 26, 10 and 7 s. The stub test then showed that
   unpacking the documents through a pipe could stop the script, so they go through a file, and the recorded run followed.
+
+After the recorded run the script got one more guard: an empty answer now fails it. The recorded answers were not empty.
 
 ## Limits
 
