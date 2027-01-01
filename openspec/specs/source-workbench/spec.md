@@ -191,8 +191,14 @@ caveat beside its results, miss or deferral for as long as that answer is shown.
 #### Scenario: A source body failed to load
 
 - **GIVEN** a result has no body and a `body_reason`
-- **WHEN** the user selects it
-- **THEN** the detail says whether this lookup did not find the body or the body could not be read
+- **WHEN** the reply is shown
+- **THEN** show the supplied `body_reason` beside that result, explain `not_found` as “This lookup did not find the body.” and `error` as “The body could not be read.”, and invent no body
+
+#### Scenario: A version comparison lists every change but lacks bodies
+
+- **GIVEN** a `code_changes` reply without `truncated` has `omitted_bodies: 2` and `failed_bodies: 1`
+- **WHEN** the reply is shown
+- **THEN** a plain caveat says two bodies were skipped for size and one could not be read
 
 #### Scenario: An answer with nothing to report
 
@@ -222,7 +228,8 @@ entity. The graph truncation caveat SHALL appear if and only if `graph.truncated
 
 - **GIVEN** `graph_projection` is ready
 - **WHEN** the user requests a graph
-- **THEN** SemSource supplies the projection through `POST /code-context/context` with `want: ["graph"]`
+- **THEN** SemSource supplies the projection through `POST /code-context/context` with `want: ["graph"]`, or through
+  `POST /doc-context/context` for a document or configuration entity opened from a result
 - **AND** SemSource adds no parallel projection endpoint and the drill-down requires no GraphQL
 - **AND** the workbench draws only explicit edges, never inferring them from property values or fusion role maps
 - **AND** a handle without node details appears only as a visibly unresolved endpoint of an explicit edge
@@ -326,14 +333,15 @@ affected panel, never the whole page.
 ### Requirement: Readiness display refreshes
 
 The open workbench SHALL re-check readiness, sources and project summary without a reload: every 10 seconds while not
-ready or after a failed check, otherwise every 30 seconds. Checks SHALL retain same-project data and panel state for unchanged routes and contracts. A not-ready panel SHALL refuse new queries. The overall-readiness banner SHALL reflect (or name)
-the dependencies it covers, never reporting blanket readiness while an advertised dependency is still building or the
-last check failed.
+ready or after a failed check, otherwise every 30 seconds. Checks SHALL retain same-project data and panel state for
+unchanged routes and contracts. Block graph queries while not ready. Index lag alone SHALL NOT block tools. The
+overall-readiness banner SHALL reflect (or name) the dependencies it covers, never claiming readiness while one is
+building or the last check failed.
 
 #### Scenario: Panel unlocks on readiness
 
-- **WHEN** the semantic index becomes ready while the page is open
-- **THEN** the code search panel becomes usable without a manual reload
+- **WHEN** the structural index becomes ready while the page is open
+- **THEN** the graph panel becomes usable without a manual reload
 
 #### Scenario: A check runs during an investigation
 
@@ -354,8 +362,9 @@ last check failed.
 
 - **GIVEN** the search and graph panels show results
 - **WHEN** a check reports their capabilities as `not_ready` with the same route and contract
-- **THEN** each panel shows the supplied reason, disables submit and retry, and keeps its results
-- **AND** submit is enabled again after a check reports the capability ready
+- **THEN** both panels keep their results, and the graph panel shows the supplied reason and disables submit and retry
+- **AND** the search panel names each lagging index, shows its supplied reason and can still run a tool
+- **AND** the graph panel's submit is enabled again after a check reports the capability ready
 - **AND** both panels always label displayed results “Query results. Readiness checks do not refresh these results.”
 
 #### Scenario: Only one resource fails to refresh
@@ -382,4 +391,128 @@ knowledge, not noise.
 - **WHEN** a drill-down query resolves the queried symbol
 - **THEN** that entity is selected by default and unresolved endpoints are grouped below the
   resolved entities
+
+### Requirement: The search panel runs the agent read tools
+
+The search panel SHALL run `code_context`, `code_search`, `doc_context`, `code_impact`, `graph_search` and `code_changes`
+by calling the MCP endpoint agents use, with the arguments the server's own tool list declares. It SHALL refuse any other
+tool name without sending a request, and SHALL leave an empty argument out of the call. SemSource SHALL add no route or
+second implementation of a tool for the workbench.
+
+#### Scenario: Each tool is run once
+
+- **GIVEN** a ready backend that advertises the endpoint
+- **WHEN** a person runs each of the six tools with its required arguments
+- **THEN** each run sends one `tools/call` with that tool's name and exactly the arguments entered
+- **AND** the page shows that call's reply, its tool and the arguments sent
+
+#### Scenario: Automation makes the same call
+
+- **WHEN** an MCP client without the workbench calls `code_impact` with the same arguments on an unchanged graph
+- **THEN** its text content equals the exact text the workbench shows
+
+#### Scenario: A source-changing tool is not reachable from the panel
+
+- **GIVEN** the endpoint's tool list also holds `add_source`, `remove_source` and `source_status`
+- **WHEN** the panel offers its tools
+- **THEN** none of the three is offered, and asking the client to run one sends no request
+
+#### Scenario: The server refuses an argument
+
+- **WHEN** a person runs `code_search` with `limit` 51
+- **THEN** the page sends it and shows the error text an agent receives, marked as an error
+
+#### Scenario: An index is behind
+
+- **GIVEN** the semantic index is not ready
+- **WHEN** a person runs `code_search`
+- **THEN** the page says the semantic index is not ready, sends the call and shows the reply
+
+#### Scenario: A run is cancelled
+
+- **WHEN** a person cancels a running tool
+- **THEN** the page stops waiting, shows no reply for it, tells the server to cancel the call and closes its session
+
+### Requirement: A tool reply is shown whole
+
+The search panel SHALL show every field and value of a tool's reply, in the reply's order, whether or not it knows the
+field, and SHALL offer the exact reply text. It SHALL NOT hide, rename, sort or shorten any of it, and SHALL render it only
+as text. Sentences that explain limits are added beside the reply and replace nothing.
+
+#### Scenario: Paging and completeness are visible
+
+- **WHEN** a `code_impact` reply has a `dependents` block with `complete: false`, a `note`, a `total` and a `next_offset`
+- **THEN** all four are shown with that block's entries
+
+#### Scenario: The backend adds a field
+
+- **GIVEN** a reply holds a field this workbench version has never seen
+- **WHEN** the reply is shown
+- **THEN** the field's name and value are on the page
+
+#### Scenario: A body holds markup
+
+- **WHEN** a returned body contains `<script>` or other HTML
+- **THEN** it is shown as literal text and nothing in it runs
+
+#### Scenario: A reply is not JSON
+
+- **WHEN** a tool returns plain text
+- **THEN** the text is shown unchanged
+
+### Requirement: The capability document names the agent tool endpoint
+
+The capability document SHALL list `agent_tools` under `queries` as `ready`, with method `POST` and the path at which the
+MCP endpoint is mounted, and no readiness dependency. The contract version SHALL stay 1.
+
+#### Scenario: The advertised path answers
+
+- **WHEN** a client sends MCP `initialize` to the advertised `agent_tools` path
+- **THEN** SemSource's MCP server answers
+
+#### Scenario: An older backend does not list it
+
+- **GIVEN** a capability document without `agent_tools`
+- **WHEN** the workbench loads
+- **THEN** the search panel says the tools are not advertised and sends no tool call
+
+### Requirement: A result opens in the graph view
+
+The search panel SHALL offer to open a result in the existing graph view when the result's full entity ID is known and a
+graph route serves its kind. Opening SHALL query exactly that entity by its full ID through the advertised routes. A
+result without one, and every git, media, folder and repository entity, SHALL have no such action. The workbench SHALL NOT
+build an entity ID.
+
+#### Scenario: A short code ID opens its own entity
+
+- **GIVEN** two repositories both hold `golang.function.main-go-Start` and a `code_search` reply lists both
+- **WHEN** a person opens the second in the graph view
+- **THEN** the graph shows and selects the entity of the second result's repository
+
+#### Scenario: A passage opens
+
+- **WHEN** a person opens a `doc_context` passage
+- **THEN** the graph view queries the advertised document route with that passage's full ID and selects the passage
+
+#### Scenario: A passage opens while word search is off
+
+- **GIVEN** `doc_context` is `partial` and the panel shows a graph
+- **WHEN** a person opens a passage
+- **THEN** the query is sent, and the shown graph stays until a reply that holds a graph replaces it
+
+#### Scenario: No route draws the entity
+
+- **WHEN** a `graph_search` reply lists a commit and a folder
+- **THEN** both are shown in full and neither has an action to open it
+
+#### Scenario: The full ID is not known
+
+- **WHEN** a result has a short ID and the backend sent no full ID for it
+- **THEN** the result has no action to open it
+
+#### Scenario: The graph is not ready
+
+- **GIVEN** `graph_projection` is not ready
+- **WHEN** a reply with openable code results is shown
+- **THEN** the action is disabled and the supplied reason is shown
 
