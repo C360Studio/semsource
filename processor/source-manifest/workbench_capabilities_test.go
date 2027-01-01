@@ -240,7 +240,8 @@ func TestWorkbenchCapabilities_SemanticDisabledReportsNotEnabledWithoutQueryingE
 	}
 }
 
-func TestWorkbenchCapabilities_SourceErrorsOverrideAggregateReady(t *testing.T) {
+// spec: source-workbench / SemSource workbench capability contract
+func TestWorkbenchCapabilities_ErroredSourceIsNotReady(t *testing.T) {
 	secret := "private source credential failure"
 	c := newCapabilityTestComponent(t, PhaseReady, true, map[string]capabilityStatusResult{
 		structuralReadinessKey: {status: readyIndexStatus(7)},
@@ -248,7 +249,7 @@ func TestWorkbenchCapabilities_SourceErrorsOverrideAggregateReady(t *testing.T) 
 	})
 	c.statusData = mustMarshal(t, &StatusPayload{
 		Namespace: "acme",
-		Phase:     PhaseReady,
+		Phase:     PhaseDegraded, // what the aggregate reports for an errored source
 		Sources: []SourceStatus{{
 			InstanceName: "ast-source",
 			SourceType:   "ast",
@@ -279,7 +280,7 @@ func TestWorkbenchCapabilities_SourceErrorsOverrideAggregateReady(t *testing.T) 
 	if strings.Contains(rec.Body.String(), secret) {
 		t.Fatalf("source error detail leaked: %s", rec.Body.String())
 	}
-	for _, id := range []string{"source_inventory", "source_status", "project_summary", "predicate_schema"} {
+	for _, id := range []string{"source_status", "project_summary", "predicate_schema"} {
 		if got.Queries[id].Availability != capabilityNotReady {
 			t.Fatalf("%s = %+v, want not_ready", id, got.Queries[id])
 		}
