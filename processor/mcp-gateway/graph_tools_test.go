@@ -8,18 +8,23 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// TestGraphSearchRequiresAQuery: argument validation happens before the NATS
+// TestGraphSearchTakesExactlyOneArgument: argument validation happens before the NATS
 // request, so the caller gets a usable message instead of a transport failure.
-func TestGraphSearchRequiresAQuery(t *testing.T) {
+// spec: graphrag-access / A project's declared dependencies are listed on request
+func TestGraphSearchTakesExactlyOneArgument(t *testing.T) {
 	cs := connect(t, newTestComponent(nil))
 
-	res := callTool(t, cs, "graph_search", map[string]any{"query": ""})
-	if !res.IsError {
-		t.Fatalf("empty query was accepted: %+v", res)
-	}
-	text := res.Content[0].(*mcp.TextContent).Text
-	if !strings.Contains(text, "query is required") {
-		t.Errorf("error does not name the missing argument: %s", text)
+	for _, args := range []map[string]any{
+		{}, {"query": ""}, {"query": " ", "dependencies_of": " "}, {"query": "how", "dependencies_of": "h2"},
+	} {
+		res := callTool(t, cs, "graph_search", args)
+		if !res.IsError {
+			t.Fatalf("%v was accepted: %+v", args, res)
+		}
+		text := res.Content[0].(*mcp.TextContent).Text
+		if !strings.Contains(text, "send exactly one of query and dependencies_of") {
+			t.Errorf("%v: the error does not say what to send: %s", args, text)
+		}
 	}
 }
 

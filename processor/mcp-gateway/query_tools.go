@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -77,10 +78,12 @@ func impactInputSchema() *jsonschema.Schema {
 	return schema
 }
 
-// GraphSearchInput is the graph_search argument: a natural-language question
-// about the corpus as a whole, not a symbol name.
+// GraphSearchInput is the graph_search argument, exactly one of the two: a
+// natural-language question about the corpus as a whole, not a symbol name, or
+// a project whose declared dependencies to list (#958).
 type GraphSearchInput struct {
-	Query string `json:"query" jsonschema:"a natural-language question about the indexed corpus as a whole (e.g. 'how does readiness gating work'), not a symbol name"`
+	Query          string `json:"query,omitempty" jsonschema:"a natural-language question about the indexed corpus as a whole (e.g. 'how does readiness gating work'), not a symbol name"`
+	DependenciesOf string `json:"dependencies_of,omitempty" jsonschema:"instead of query: a project's name, its manifest's path in the repository, or its full ID"`
 }
 
 // ChangesInput is the argument for the code_changes tool: a project (source
@@ -292,9 +295,23 @@ func withoutBodies(raw []byte) []byte {
 //
 // A question about versions or dependencies then gets the dependencies it names
 // (addDependencyRows), read in what is left of one request timeout.
+//
+// With dependencies_of nothing is searched: see dependenciesOf.
 func (c *Component) graphSearch(ctx context.Context, _ *mcp.CallToolRequest, in GraphSearchInput) (*mcp.CallToolResult, any, error) {
-	if in.Query == "" {
-		return nil, nil, fmt.Errorf("query is required")
+	asksProject := strings.TrimSpace(in.DependenciesOf) != ""
+	if asksProject == (strings.TrimSpace(in.Query) != "") {
+		return nil, nil, fmt.Errorf("send exactly one of query and dependencies_of")
+	}
+	if asksProject {
+		listed, err := c.dependenciesOf(ctx, in.DependenciesOf)
+		if err != nil {
+			return nil, nil, fmt.Errorf("dependencies_of failed: %w", err)
+		}
+		out, err := json.Marshal(listed)
+		if err != nil {
+			return nil, nil, fmt.Errorf("marshal dependencies: %w", err)
+		}
+		return textResult(out), nil, nil
 	}
 	deadline := time.Now().Add(c.timeout())
 	resp, err := c.searchGraph(ctx, in.Query, gtypes.MaxSimilarityLimit)

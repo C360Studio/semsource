@@ -358,15 +358,39 @@ func TestIntegration_GraphSearchListsOnlyDeclaredDependencies(t *testing.T) {
 	}
 }
 
-// configDir is a config source rooted at one directory.
-type configDir struct{ path string }
+// TestIntegration_DependenciesOfReadsTheStoredEdges runs dependencies_of over
+// the real listing and batch read of graph-ingest: a Go module and an npm
+// package as the config handler records them.
+// spec: graphrag-access / A project's declared dependencies are listed on request
+func TestIntegration_DependenciesOfReadsTheStoredEdges(t *testing.T) {
+	tc, put := realGraphQuery(t)
+	g := indexed(t, map[string]string{
+		"svc/go.mod":       "module m.org/svc\n\ngo 1.27\n\nrequire (\n\ta.org/a v1.0.0\n\tb.org/b v1.2.0 // indirect\n)\n",
+		"web/package.json": `{"name":"site","devDependencies":{"vite":"^7.0.0"}}`,
+	})
+	for _, e := range g.entities {
+		for i := range e.Triples { // the publisher stamps what the handler records
+			e.Triples[i].Source, e.Triples[i].Timestamp = "test", time.Now().UTC()
+		}
+		put(e)
+	}
 
-func (c configDir) GetType() string             { return "config" }
-func (c configDir) GetPath() string             { return c.path }
-func (c configDir) GetPaths() []string          { return nil }
-func (c configDir) GetURL() string              { return "" }
-func (c configDir) GetBranch() string           { return "" }
-func (c configDir) IsWatchEnabled() bool        { return false }
-func (c configDir) GetKeyframeMode() string     { return "" }
-func (c configDir) GetKeyframeInterval() string { return "" }
-func (c configDir) GetSceneThreshold() float64  { return 0 }
+	cs := connect(t, graphToolComponent(t, tc.Client))
+	for asked, want := range map[string]string{
+		"svc": "svc go.mod: a.org/a@v1.0.0()", "site": "web package.json: vite@^7.0.0(dev)",
+	} {
+		var out dependenciesResult
+		var last string
+		if !testutil.WaitFor(t, 15*time.Second, func() bool {
+			res := callTool(t, cs, "graph_search", map[string]any{"dependencies_of": asked})
+			last = res.Content[0].(*mcp.TextContent).Text
+			out = dependenciesResult{}
+			return !res.IsError && json.Unmarshal([]byte(last), &out) == nil && len(out.Projects) == 1
+		}) {
+			t.Fatalf("dependencies_of %q never listed its project; last result: %s", asked, last)
+		}
+		if got := said(out); len(got) != 1 || got[0] != want {
+			t.Errorf("dependencies_of %q = %q, want %q", asked, got, want)
+		}
+	}
+}
