@@ -332,7 +332,8 @@ unwatched one, and 8 of the 40 rows of one `doc_context` question were leftovers
   logged no error, and gave the same code answer with the same entity ID. The
   second start left the leftover passages above as they were.
 
-**Known limits** (states checked 2026-12-31, all open)
+**Known limits** (states checked 2026-12-31; all open except #936, whose
+measurement is finished)
 
 - The released image has not been graded; the gate table above is beta.20's. #959
   regrades it.
