@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1049,6 +1050,56 @@ func TestDocHandler_IngestEntityStates_StoreFailureIsFatal(t *testing.T) {
 	if !strings.Contains(err.Error(), "simulated store failure") {
 		t.Errorf("IngestEntityStates() error = %v, want it to wrap the store's own failure (%q)",
 			err, "simulated store failure")
+	}
+}
+
+// putCounter counts the writes that reach a memStore.
+type putCounter struct {
+	*memStore
+	puts int
+}
+
+func (s *putCounter) Put(ctx context.Context, key string, data []byte) error {
+	s.puts++
+	return s.memStore.Put(ctx, key, data)
+}
+
+// A restart is a new handler on the store the last one filled. Only the body
+// that is gone is written; every passage keeps its handle either way (#969).
+//
+// spec: doc-passage-chunking / A document body is never silently unindexed
+func TestDocHandler_RestartStoresOnlyMissingBodies(t *testing.T) {
+	dir := t.TempDir()
+	writeMD(t, dir, "a.md", "# A\n\n"+strings.Repeat("first ", 400)+"\n\n# B\n\n"+strings.Repeat("second ", 400))
+	store := &putCounter{memStore: newMemStore()}
+	start := func() (puts int, bodies []string) {
+		t.Helper()
+		before := store.puts
+		h := dochandler.NewWithAuthority(testAuthority("acme"), dochandler.WithBodyStore(store, bodyStoreInstance))
+		states, err := h.IngestEntityStates(t.Context(), sourceConfig{typ: "docs", path: dir}, testAuthority("acme"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, state := range states {
+			if state.StorageRef != nil {
+				bodies = append(bodies, passageBody(t, store.memStore, state))
+			}
+		}
+		return store.puts - before, bodies
+	}
+
+	first, want := start()
+	if first < 2 || len(want) < 2 {
+		t.Fatalf("first start wrote %d bodies for %d passages, want at least 2", first, len(want))
+	}
+	if puts, got := start(); puts != 0 || !slices.Equal(got, want) {
+		t.Errorf("unchanged restart: %d writes, same bodies %v; want 0 and true", puts, slices.Equal(got, want))
+	}
+	if err := store.Delete(t.Context(), store.keys()[0]); err != nil {
+		t.Fatal(err)
+	}
+	if puts, got := start(); puts != 1 || !slices.Equal(got, want) {
+		t.Errorf("restart with one body gone: %d writes, same bodies %v; want 1 and true", puts, slices.Equal(got, want))
 	}
 }
 

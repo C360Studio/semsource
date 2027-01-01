@@ -17,6 +17,7 @@ import (
 	"github.com/c360studio/semengine/storage"
 	semvocab "github.com/c360studio/semengine/vocabulary"
 	"github.com/c360studio/semsource/entityid"
+	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/internal/gitboundary"
 	"github.com/c360studio/semsource/internal/inroot"
@@ -458,7 +459,8 @@ func logRefused(path string, err error) {
 // offloadPassageBody stores a passage's verbatim body and stamps the handle.
 // Because the key is the hash of the PASSAGE and not of the file, editing one
 // section rewrites only that passage's blob while every unchanged passage keeps
-// its existing key and is never re-Put — per-edit blob churn is O(changed
+// its existing key and is not written again, on an edit or at a start
+// (graph.StoreBody) — per-edit blob churn is O(changed
 // passage), not O(file).
 //
 // A failure here is returned, not swallowed. There is no inline fallback any
@@ -497,7 +499,7 @@ func putBody(ctx context.Context, store storage.Store, instance, body, mimeType 
 	}
 	sum := sha256.Sum256([]byte(body))
 	key := "doc:" + hex.EncodeToString(sum[:])
-	if err := store.Put(ctx, key, []byte(body)); err != nil {
+	if err := graph.StoreBody(ctx, store, key, []byte(body)); err != nil {
 		// Classified as deployment-level, not per-document. A store that cannot
 		// be written to will fail identically for every following document, and
 		// falling through to the walk's skip branch would drop each one whole —
