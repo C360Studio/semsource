@@ -25,6 +25,12 @@
   const entity = $derived(
     opener && fullEntityId(name, value, repository, opener.fullIds),
   );
+  // Two repositories can share a short ID, so its button names the repository.
+  const openLabel = $derived(
+    entity === value
+      ? `Open in graph: ${entity}`
+      : `Open in graph: ${String(value)} in ${String(repository)}`,
+  );
   const route = $derived(
     entity ? opener?.routes[graphRoute(entity)!] : undefined,
   );
@@ -75,7 +81,7 @@
 {#if entity && route}
   <button
     type="button"
-    aria-label={`Open in graph: ${String(value)}`}
+    aria-label={openLabel}
     disabled={route.waiting !== undefined}
     onclick={() => opener?.open(entity)}>Open in graph</button
   >

@@ -1327,14 +1327,14 @@ for (const { tool, args, label, href, id } of [
   {
     tool: "code_search",
     args: { query: "start" },
-    label: "golang.function.main-go-Stop",
+    label: "golang.function.main-go-Stop in github-com-acme-svc",
     href: "/code-context/context",
     id: "acme.semsource-1a2b3c.github-com-acme-svc.golang.function.main-go-Stop",
   },
   {
     tool: "doc_context",
     args: { query: "setup" },
-    label: "docs/guide.md#12",
+    label: "docs/guide.md#12 in github-com-acme-svc",
     href: "/doc-context/context",
     id: "acme.semsource-1a2b3c.github-com-acme-svc.web.chunk.docs_2fguide_2emd_230012",
   },

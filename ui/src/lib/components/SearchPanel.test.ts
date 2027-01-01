@@ -666,8 +666,13 @@ describe("SearchPanel", () => {
     await ask(run, { routes: both, onOpen });
     await reply();
     expect(opens()).toHaveLength(2);
-    await userEvent.click(opens()[1]);
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith(acme("b", start));
+    for (const repository of ["b", "a"])
+      await userEvent.click(
+        screen.getByRole("button", {
+          name: `Open in graph: ${start} in ${repository}`,
+        }),
+      );
+    expect(onOpen.mock.calls).toEqual([[acme("b", start)], [acme("a", start)]]);
   });
 
   // spec: source-workbench / A result opens in the graph view
