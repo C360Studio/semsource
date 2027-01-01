@@ -1,5 +1,5 @@
-task: [scorecard:tier1] go build -o "/var/folders/br/kx2d2mjd4q5f_wv0x7124g_h0000gn/T//semengine-scorecard" ./internal/harness/scorecard
-task: [scorecard:tier1] "/var/folders/br/kx2d2mjd4q5f_wv0x7124g_h0000gn/T//semengine-scorecard" -commit 1873a7ffd7e1aec619dd13bd3cf95ffbc8d0c49d -tree clean -url http://127.0.0.1:18081/v1 -model Snowflake/snowflake-arctic-embed-s -query-prefix 'Represent this sentence for searching relevant passages: ' -provider ghcr.io/c360studio/semembed:0.2.1@sha256:22ea57c60e33bcb8ae9bfd4f08888340824ed48dbc0c85b981b19a69557a292e
+task: [scorecard:tier1] go build -o "<tmp>/semengine-scorecard" ./internal/harness/scorecard
+task: [scorecard:tier1] "<tmp>/semengine-scorecard" -commit 1873a7ffd7e1aec619dd13bd3cf95ffbc8d0c49d -tree clean -url http://127.0.0.1:18081/v1 -model Snowflake/snowflake-arctic-embed-s -query-prefix 'Represent this sentence for searching relevant passages: ' -provider ghcr.io/c360studio/semembed:0.2.1@sha256:22ea57c60e33bcb8ae9bfd4f08888340824ed48dbc0c85b981b19a69557a292e
 go: go1.27.5 darwin/amd64
 commit: 1873a7ffd7e1aec619dd13bd3cf95ffbc8d0c49d (tree clean)
 provider: http://127.0.0.1:18081/v1 (ghcr.io/c360studio/semembed:0.2.1@sha256:22ea57c60e33bcb8ae9bfd4f08888340824ed48dbc0c85b981b19a69557a292e)

@@ -6,6 +6,8 @@
 #
 #   OLD_BINARY=/abs/semsource-beta2 NEW_BINARY=/abs/semsource-beta3 OUT=/abs/dir \
 #     docs/testing/semengine-beta3/upgrade-check.sh
+#
+# OUT must not exist yet: the script creates it and refuses an existing path.
 set -euo pipefail
 
 : "${OLD_BINARY:?}" "${NEW_BINARY:?}" "${OUT:?}"
@@ -13,8 +15,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
 nats_image="nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
 name=beta3q-upgrade-nats volume=beta3q-upgrade-data port=24222 http=18090
-mkdir -p "$OUT"
-rm -rf "$OUT/src" && cp -R "$repo/test/setup03a/fixtures/v1" "$OUT/src"
+mkdir -p "$(dirname "$OUT")"
+if [ -e "$OUT" ] || ! mkdir "$OUT"; then
+	echo "OUT=$OUT already exists or cannot be created; name a new directory" >&2
+	exit 2
+fi
+cp -R "$repo/test/setup03a/fixtures/v1" "$OUT/src"
 : >"$OUT/results.jsonl"
 cat >"$OUT/semsource.json" <<EOF
 {

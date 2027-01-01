@@ -2,7 +2,7 @@
 
 The two checks [semengine#1238](https://github.com/C360Studio/semengine/issues/1238) asked for before the beta.3 tag:
 the tier 1 search-quality test, and the [beta.2 trial](../semengine-beta2/README.md) repeated on the candidate. Run on
-2026-12-31 on the mini (EvilLabMini, Intel Macmini8,1, Docker Desktop 29.9.3 with 10 CPUs), one stack at a time.
+2026-12-31 on an Intel Mac mini (Macmini8,1, Docker Desktop 29.9.3 with 10 CPUs), one stack at a time.
 
 **Both pass.** No SemSource code or configuration change was needed, and nothing looks like a SemEngine defect.
 
@@ -31,7 +31,8 @@ branch now also holds `main` up to `0dc57b41`, and no run here covers what that 
 `task -x scorecard:tier1` in a clean, detached checkout, run once: **exit status 0**. `searchGraph`'s merged row has
 R@10 61.6% and MRR 0.410, against a floor of 60% and 0.40; words alone 56.0%, vectors alone 52.0%. Every score is the
 same as beta.2's. One-minute load 2.41 before, at most 5.97 during, 3.65 after; 3 min 41 s with an empty Go build cache.
-Full output: [scorecard-tier1-output.txt](scorecard-tier1-output.txt) (home directory shortened to `~`).
+Full output: [scorecard-tier1-output.txt](scorecard-tier1-output.txt) (home directory shortened to `~`, temporary directory to
+`<tmp>`). It shows the scores and the floor verdict; exit status, load and run count are the operator's observation.
 
 ## 2. The five points
 
@@ -80,27 +81,36 @@ Read from our logs; counts per log are in [log-summary.jsonl](log-summary.jsonl)
 
 | Change | What this trial shows |
 | --- | --- |
-| semengine#838, a handler panic is recovered and logged | **Not exercised.** No panic line in any log, and none was injected. SemSource has 13 handlers on the calls it covers |
+| semengine#838, a handler panic is recovered and logged | **Not exercised.** No panic line in any log, and none was injected. SemSource subscribes through the calls it covers at 13 places in its code, one of which registers six verbs |
 | semengine#1125, the wait for a stream says why it failed | **Not exercised.** Only the rule processor and an object store that reads a stream use that wait; our object store listens on a plain subject |
 | semengine#1211, a refused graph write in a rule is run again | **Not exercised.** SemSource runs no rule pack |
-| semengine#1210, graph-ingest stops after the components that write through it | **The order is visible, its rule case is not exercised.** At all three stops of the tier 0 run, graph-ingest's stop is the last line before `semsource stopped`. In the control, 26 more lines follow it |
+| semengine#1210, graph-ingest stops after the components that write through it | **The order is visible, its rule case is not exercised.** At all three stops of the tier 0 run, graph-ingest's stop is the last line before `semsource stopped`. In the control, 26 more lines follow it. Operator's observation: the committed counts hold no stop order |
 
 Also unchanged: no slow-consumer line and no failed listing in any log. All 26 candidate boots reached "running", the
 slowest in 4.35 s.
 
 ## Seen, and not engine findings
 
-- Three log lines were not in the beta.2 record's tier 0 run or are easy to misread. "Failed to publish parse result"
-  is an edit re-check cut off by the planned restart, and the control has it too. "Seed timeout" appeared once, with 3
-  of 3 sources received, while the indexes caught up after tier 1 was turned on. 1,073 embedding requests failed in the
-  tier 0 follow-up, at the start of tier 1 or when it was stopped; every entity was embedded in the end.
-- Stage 3 waited twice for 15 GiB of free disk. No run was stopped by the 11 GiB guard, and none was repeated.
+- Operator's observations, causes included; the logs are not committed. Three log lines were not in the beta.2 record's
+  tier 0 run or are easy to misread. "Failed to publish parse result" is an edit re-check cut off by the planned
+  restart, and the control has it too. "Seed timeout" appeared once, with 3 of 3 sources received, while the indexes
+  caught up after tier 1 was turned on. 1,073 embedding requests failed in the tier 0 follow-up, at the start of tier 1
+  or when it was stopped; every entity was embedded in the end.
+- The trial waited twice for 15 GiB of free disk (operator's observation). No run was stopped by the 11 GiB guard, and
+  none was repeated.
 
 ## Commands, and what differs from beta.2
 
 The commands are [beta.2's](../semengine-beta2/README.md#commands) with its scripts, and
 [compose-workload.sh](../semengine-beta1/compose-workload.sh) unchanged. [upgrade-check.sh](upgrade-check.sh) is
-beta.2's with the two versions swapped. Three things around them differ:
+beta.2's with the two versions swapped.
+
+**Both copies of `upgrade-check.sh` were changed after the recorded runs.** The version that ran accepted an existing
+`OUT`, and there it deleted `src` and overwrote `semsource.json`. The run used a directory of its own, so its result
+stands. The committed scripts create `OUT` and refuse an existing path; [upgrade-check-test.sh](upgrade-check-test.sh)
+shows both with docker stubbed. They have not been run against a real store.
+
+Three things around the commands differ:
 
 - The corpus tests were compiled first (`go test -c`) and run from `test/setup03a`, with the same flags.
 - The image was built from a full clone, so it reports its commit, in a separate Docker builder
