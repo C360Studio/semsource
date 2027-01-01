@@ -111,7 +111,9 @@ incoherent responses merge supplied updates without treating omissions as deleti
 
 > **Amended 2026-12-31 (#478):** the two sentences above no longer apply. Each graph reply replaces the displayed graph,
 > truncated or not, because it answers one query; merging mixed the answers of different queries. Fusion contract 2 sends
-> no view revision, so the coherence and staleness rules are gone.
+> no view revision, so the coherence and staleness rules are gone. So are two later mentions in this ADR: the tests no
+> longer cover "stale-revision protection" (the next paragraph), and there are no "revision semantics" left to preserve
+> (*Costs and risks*). What the workbench must still preserve is completeness: a truncated graph says so.
 
 SemSource still does not infer relationships from string shape, manufacture evidence, or build a
 parallel graph substrate. The local WebGL/Sigma renderer, valid miss/not-ready behavior, classified

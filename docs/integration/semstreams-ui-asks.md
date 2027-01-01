@@ -4,8 +4,8 @@
 
 **Status:** Superseded delivery request; retained as donor and backend-contract evidence.
 
-The active product and ownership contract lives in
-`openspec/changes/add-opt-in-source-workbench/` and ADR-0009. SemSource now owns the optional Svelte
+The product and ownership contract lives in `openspec/specs/source-workbench/spec.md`,
+`openspec/specs/ui-profile/spec.md` and ADR-0009. SemSource now owns the optional Svelte
 workbench under `ui/`, including its composition, graph implementation, accessibility, tests,
 packaging, and release artifact.
 

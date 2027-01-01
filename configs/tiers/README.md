@@ -11,7 +11,7 @@ no embedder is composed. It has two compositions — Structural (`graph.lexical_
 |------|------|--------------------|------------------|------------------------------|
 | **0 — Structural** | graph-ingest / index / query / gateway | refused: `501 not_enabled` (byName / prefix / relations / impact only) | none | ✅ (`tier0-foundation.json`, `graph.lexical_search: false`) |
 | **0 — Lexical** (default) | graph-lexical (**BM25** word index) | keyword-statistical: good for term overlap, weak for paraphrase | none | ✅ (`mvp.json`, `tier0-statistical.json`) |
-| **1 — Semantic** | graph-embedding (**HTTP → semembed**), merged with the word index | word and embedding hits merged by rank, paraphrase-robust | **semembed** (:8081, OpenAI-compatible embeddings) | ✅ opt-in (`tier1-semantic.json`, `graph.semantic_search: true`); qualified on alpha.7, `v0.1.0-beta.1` and `v0.1.0-beta.2`; answer quality not yet measured on the betas ([status](#tier-1-status)) |
+| **1 — Semantic** | graph-embedding (**HTTP → semembed**), merged with the word index | word and embedding hits merged by rank, paraphrase-robust | **semembed** (:8081, OpenAI-compatible embeddings) | ✅ opt-in (`tier1-semantic.json`, `graph.semantic_search: true`); qualified on alpha.7, `v0.1.0-beta.1` and `v0.1.0-beta.2`, and its answers graded on both betas ([status](#tier-1-status)) |
 | **2 — Generative** | graph-clustering + LLM community summaries (**seminstruct**) | + community/summary reasoning | **seminstruct** (:8083, inference proxy) | ❌ LLM summaries are not shipped ([semengine#485](https://github.com/C360Studio/semengine/issues/485)); no config ships |
 
 The structural verbs — `code_context`, `code_impact`, and byName/prefix resolution — don't depend on the word
@@ -80,8 +80,8 @@ semsource run --config configs/tiers/tier0-statistical.json
 ### Tier 1 status
 
 Tier 1 is shipped, opt-in, and off by default. It was qualified on SemEngine alpha.7 with semembed 0.2.1
-([#234](https://github.com/C360Studio/semsource/issues/234), closed by #327). Its correctness was qualified again on the current pin, the
-`v0.1.0-beta.2` (#938); **its answer quality there has not been measured.** The records, oldest first:
+([#234](https://github.com/C360Studio/semsource/issues/234), closed by #327). Its correctness was qualified again on the
+current pin, `v0.1.0-beta.2` (#938), and its answers graded there (#935). The records, oldest first:
 
 | Build | SemEngine | Measured at Tier 1 |
 |-------|-----------|--------------------|
@@ -89,18 +89,19 @@ Tier 1 is shipped, opt-in, and off by default. It was qualified on SemEngine alp
 | v1.0.0-beta.15 | `b4def72` (after alpha.8) | a same-config restart re-embedded nothing; no scorecard run ([record](../../scripts/scorecard/results/SUMMARY-beta15-tier0.md#tier-1-restart-re-embed-dogfood-only)) |
 | v1.0.0-beta.17 | `b4def72` | relationship band 4/7, the same as settled Tier 0; first inventory question 3 of 11 against 2 of 11 at Tier 0 ([record](../../scripts/scorecard/results/SUMMARY-beta17-tier1-rel.md)) |
 | #917, local build | `v0.1.0-beta.1` (`ff6fcb4`) | setup03a neural lane 72/72, provider faults 15/15, SemEngine repository through compose 27/27; no scorecard run ([record](../../docs/testing/semengine-beta1/README.md)) |
+| v1.0.0-beta.20 | `v0.1.0-beta.1` | sem\* inventory 60 of 74 and relationship band 4/7, against 59 and 4/7 at Tier 0; dogfood 34/36, OSH 13/13 ([record](../../scripts/scorecard/results/SUMMARY-gate-beta20.md)) |
 | #938, local build | `v0.1.0-beta.2` (`643b2c52`) | setup03a neural lane 72/72, provider faults 15/15, SemEngine repository through compose 27/27; no SemSource scorecard run ([record](../../docs/testing/semengine-beta2/README.md)) |
+| #935, local build | `v0.1.0-beta.2` | sem\* inventory 60 of 74 and relationship band 5/7, against 61 and 5/7 at Tier 0; dogfood 34/36 ([record](../../scripts/scorecard/results/SUMMARY-935-short-replies.md)) |
 
-The Tier 0 against Tier 1 comparison on a current release image is
-[#678](https://github.com/C360Studio/semsource/issues/678).
+What Tier 1 costs beside Tier 0 is in the beta.20 record: 2.2 to 3.6 times the processor time of the first ingest and
+2.5 to 4.9 times the wait.
 
 **Document passages and the model's window.** The default model reads 512 tokens, about 2,000 characters of prose,
 and embeds only the start of a longer text. The doc source divides prose at 2,000 bytes, so 5% to 7% of Markdown
 passages run past the window: 113 of 2,389 in this repository, 216 of 4,147 in SemEngine alpha.18's docs
 ([record](../../scripts/scorecard/results/SUMMARY-ab787-passage-target.md), #787), and 599 of 8,534 (7.0%) in the sem\*
 scorecard corpus, where the model never reads 3.3% of the tokens. The end of such a passage can be missed by semantic
-search, not by Tier 0 word search. Long Markdown tables are not divided until 3,500 bytes
-([#840](https://github.com/C360Studio/semsource/issues/840)). Dividing at 1,500 bytes leaves 1% to 2% past the window,
+search, not by Tier 0 word search. Long Markdown tables are not divided until 3,500 bytes (#840, closed as not planned). Dividing at 1,500 bytes leaves 1% to 2% past the window,
 but it lost two answers at Tier 0 on the sem\* corpus and gained none
 ([record](../../scripts/scorecard/results/SUMMARY-847-doc-splitter-tier0.md), #847).
 
@@ -237,10 +238,8 @@ alone: `merge.detail` is `index_not_ready`, and the matches carry `vector_rank` 
 liveness: the `embedding` block (on `/source-manifest/status` and `source_status`) and the
 `semantic_index` capability are ready only while graph-lexical and graph-embedding both are, so
 embeddings that fail during the build keep them not ready, but a provider that stops after the index
-caught up leaves them ready. Read `merge.honoured` on each answer for liveness. The fusion response does
-not surface the merge step yet: alpha.8 adds it to `fusion.Resolution`
-([semengine#723](https://github.com/C360Studio/semengine/issues/723)), and SemSource's fusion tools do not pass it on
-([#377](https://github.com/C360Studio/semsource/issues/377)).
+caught up leaves them ready. Read `merge.honoured` on each answer for liveness. The fusion tools carry the
+same `merge` block (#377).
 
 **A provider outage recovers without a restart.** On alpha.8 graph-embedding retries the embeddings the
 provider failed, and a semembed 429 is recorded as `rate_limited`
@@ -275,9 +274,8 @@ docker run -d -p 8083:8083 ghcr.io/c360studio/seminstruct:qwen3-0.6b   # OpenAI-
 GraphRAG, `query_classification`, or `answer_synthesis`. An agent gets ranked, citable evidence and
 does its own reasoning (ADR-0004) — which is why the MVP needs no generative model at all.
 
-The *graph-query* tools (`graph_summary`, `graph_search`) reach the substrate's query surface
-directly. Neither is gated on clustering: `graph.query.summary` is a discovery resolver, and
-`graph.query.searchGraph` always starts with a word search over `graph-lexical`, then reads the
+The one *graph-query* tool, `graph_search`, reaches the substrate's query surface
+directly. It is not gated on clustering: `graph.query.searchGraph` always starts with a word search over `graph-lexical`, then reads the
 community groups that hold the matches when clustering has built them. So `graph_search` needs the
 word index: under the structural composition (`graph.lexical_search: false`) there is no
 `graph-lexical` to search and the call fails rather than returning entity hits. Where it runs,
@@ -321,5 +319,5 @@ not currently expose, so it is off in every deployment.
   unit tests over substrate-shaped replies (`processor/mcp-gateway/disclosure_test.go`), not by a live
   clustered stack.
 - **Tier 1 is opt-in** (`tier1-semantic.json`, `graph.semantic_search: true`). It was
-  qualified on alpha.7, `v0.1.0-beta.1` and `v0.1.0-beta.2`; treat its answer quality on the betas as unmeasured (see
+  qualified on alpha.7, `v0.1.0-beta.1` and `v0.1.0-beta.2`, and its answers were graded on both betas (see
   [Tier 1 status](#tier-1-status)).

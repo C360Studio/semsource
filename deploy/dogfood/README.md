@@ -140,8 +140,7 @@ the retained configuration` and ignores the edit.
 docker compose --env-file deploy/dogfood/sem.env -f deploy/dogfood/compose.yml restart semsource
 ```
 
-`index_interval` on a `repo` source is accepted but not passed through to its
-code source (finding F7 on #391); `watch` is.
+`index_interval` and `watch` on a `repo` source both reach its code source.
 
 ## Upgrade and reset
 
