@@ -68,5 +68,6 @@ caveat beside its results, miss or deferral for as long as that answer is shown.
 
 #### Scenario: An answer with nothing to report
 
-- **WHEN** a reply has no `merge` or an honoured one with detail `merged`, and its counts and lists are absent or empty
-- **THEN** no caveat is shown
+- **WHEN** a reply has either no `merge` or an honoured one with detail `merged`
+- **AND** `unhydrated` and `excluded` are absent or empty and `damaged_entities` and `bodies_not_indexed` are absent or zero
+- **THEN** these five fields add no caveat to that reply

@@ -6,8 +6,8 @@ Track: quick (modifies one `source-workbench` Requirement; no new Requirement, o
 
 ## Why
 
-A search or graph reply can say that it is partial. The workbench drops those fields, so a failed or partial lookup
-reads as "No code results were supplied" or "No governed graph entities matched" (#477). Read on main at 60221964
+A search or graph reply can say that it is partial. The workbench drops those fields, so a user can see results,
+"No exact result" or "No governed graph entities matched" without the accompanying limits (#477). Read on main at 60221964
 against the pinned SemEngine v0.1.0-beta.2 (`pkg/fusion/contract.go`), which still sends all five fields:
 
 | Field | What it means |
