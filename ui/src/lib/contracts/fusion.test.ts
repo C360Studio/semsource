@@ -22,8 +22,14 @@ const response = {
   ],
   paths: [{ names: ["loadWorkbench", "refresh"], truncated: true }],
   impact: { nodes: 5, files: 3, truncated: false },
-  unreadable_records: 2,
-  failed_records: 1,
+  unhydrated: [
+    { handle: "opaque-1", reason: "not_found" },
+    { handle: "opaque-2", reason: "future_reason" },
+  ],
+  damaged_entities: 2,
+  bodies_not_indexed: 3,
+  excluded: ["legacy"],
+  merge: { honoured: false, detail: "merged", reason: "late", code: "internal" },
   truncated: false,
   paths_truncated: true,
   additive_future_field: { accepted: true },
@@ -48,8 +54,14 @@ describe("parseFusionResponse", () => {
       misses: [],
       paths: [{ names: ["loadWorkbench", "refresh"], truncated: true }],
       impact: { nodes: 5, files: 3, truncated: false },
-      unreadable_records: 2,
-      failed_records: 1,
+      unhydrated: [
+        { handle: "opaque-1", reason: "not_found" },
+        { handle: "opaque-2", reason: "future_reason" },
+      ],
+      damaged_entities: 2,
+      bodies_not_indexed: 3,
+      excluded: ["legacy"],
+      merge: { honoured: false, detail: "merged", code: "internal" },
       truncated: false,
       paths_truncated: true,
     });
@@ -62,6 +74,7 @@ describe("parseFusionResponse", () => {
     ).toBe("lexical");
   });
 
+  // spec: source-workbench / Truthful evidence presentation
   it.each([
     [{ ...response, contract_version: "1" }, "contract version"],
     [{ ...response, provenance: "guessed" }, "provenance"],
@@ -74,8 +87,12 @@ describe("parseFusionResponse", () => {
       { ...response, deferred: false, defer_reason: "index_not_ready" },
       "defer_reason",
     ],
-    [{ ...response, unreadable_records: -1 }, "unreadable_records"],
-    [{ ...response, failed_records: 1.5 }, "failed_records"],
+    [{ ...response, unhydrated: [{ reason: "error" }] }, "unhydrated"],
+    [{ ...response, damaged_entities: -1 }, "damaged_entities"],
+    [{ ...response, bodies_not_indexed: 1.5 }, "bodies_not_indexed"],
+    [{ ...response, excluded: [42] }, "excluded"],
+    [{ ...response, merge: { detail: "merged" } }, "merge"],
+    [{ ...response, nodes: [{ name: "bad", body_reason: 1 }] }, "body_reason"],
     [{ ...response, nodes: [{ name: "bad", lines: [10] }] }, "node lines"],
     [
       {

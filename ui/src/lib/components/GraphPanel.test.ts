@@ -607,4 +607,97 @@ describe("GraphPanel", () => {
     view.unmount();
     expect(renderers[0]?.kill).toHaveBeenCalledOnce();
   });
+
+  // spec: source-workbench / Truthful evidence presentation
+  it("keeps each caveat with its own answer", async () => {
+    const reply = {
+      contract_version: "2",
+      provenance: "deterministic",
+      truncated: false,
+    };
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(
+        parseFusionResponse({
+          ...completeGraphResponse,
+          unhydrated: [{ handle: "opaque-1", reason: "error" }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        parseFusionResponse({
+          ...reply,
+          misses: [{ query: "Alpha" }],
+          bodies_not_indexed: 3,
+        }),
+      )
+      .mockRejectedValueOnce(new FusionSearchError("Try later", "busy", true))
+      .mockResolvedValueOnce(parseFusionResponse(completeGraphResponse));
+    render(GraphPanel, {
+      capability: ready,
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory([]),
+    });
+    const graphCaveat = { name: "The graph shown may be incomplete" };
+    const queryCaveat = { name: "The last query's answer may be incomplete" };
+    const investigate = () =>
+      userEvent.click(
+        screen.getByRole("button", { name: /investigate graph/i }),
+      );
+
+    await submitGraph();
+    expect(await screen.findByRole("note", graphCaveat)).toHaveTextContent(
+      "1 match could not be read and is not shown (1 read error).",
+    );
+    expect(screen.queryByRole("note", queryCaveat)).not.toBeInTheDocument();
+
+    await investigate();
+    const missed = await screen.findByRole("note", queryCaveat);
+    expect(missed).toHaveTextContent(
+      "3 entities were searched without their full text, so a match there would be missed.",
+    );
+    expect(missed).not.toHaveTextContent("could not be read");
+    expect(screen.getByRole("note", graphCaveat)).toHaveTextContent(
+      "1 match could not be read and is not shown (1 read error).",
+    );
+
+    // A failed query is no answer: it drops the miss and leaves the graph.
+    await investigate();
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("note", queryCaveat)).not.toBeInTheDocument();
+    expect(screen.getByRole("note", graphCaveat)).toBeInTheDocument();
+
+    await investigate();
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("note")).not.toBeInTheDocument(),
+    );
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
+  it("does not blame the index when every match failed to load", async () => {
+    render(GraphPanel, {
+      capability: ready,
+      errorContract: "1",
+      graphContract: "1",
+      query: vi.fn().mockResolvedValue(
+        parseFusionResponse({
+          contract_version: "2",
+          provenance: "deterministic",
+          truncated: false,
+          deferred: true,
+          defer_reason: "all_seeds_unhydrated",
+          unhydrated: [{ handle: "opaque-1", reason: "error" }],
+        }),
+      ),
+      rendererFactory: rendererFactory([]),
+    });
+    await submitGraph();
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent(
+      /matches were found but none could be read/i,
+    );
+    expect(status).not.toHaveTextContent(/index is ready/i);
+    expect(screen.getByRole("note")).toHaveTextContent("1 read error");
+  });
 });
