@@ -133,7 +133,7 @@ func assertInventoryServed(t *testing.T, got surfaces) {
 
 // spec: ingestion-readiness / Every surface judges sources by the aggregate phase
 func TestSourceRule_FailedPollIsFlaggedBesideReady(t *testing.T) {
-	for _, sourceType := range []string{"git", "s3", "url"} {
+	for _, sourceType := range []string{"git", "s3", "url", "ast"} {
 		t.Run(sourceType, func(t *testing.T) {
 			report := SourceStatusReport{InstanceName: "source", SourceType: sourceType, Phase: SourcePhaseWatching,
 				ErrorCount: 3, LastError: &seedsup.Error{Code: "WATCH_FAILED", Message: "private detail", Timestamp: time.Now()}}
