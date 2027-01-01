@@ -382,13 +382,14 @@ func TestHandleHealth_Ready(t *testing.T) {
 	}
 }
 
+// spec: ingestion-readiness / Every surface judges sources by the aggregate phase
 func TestHandleHealth_SourceErrorDegrades(t *testing.T) {
 	c := &Component{
 		config:  Config{Namespace: "acme"},
 		running: true,
 		statusData: mustMarshal(t, &StatusPayload{
 			Namespace: "acme",
-			Phase:     PhaseReady,
+			Phase:     PhaseDegraded, // what the aggregate reports for an errored source
 			Sources: []SourceStatus{
 				{InstanceName: "doc-source-docs", SourceType: "docs", Phase: SourcePhaseErrored, ErrorCount: 1},
 			},
