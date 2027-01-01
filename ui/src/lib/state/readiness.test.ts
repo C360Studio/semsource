@@ -72,4 +72,17 @@ describe("isFullyReady", () => {
     } as WorkbenchCapabilities;
     expect(isFullyReady(capabilities)).toBe(false);
   });
+
+  // spec: source-workbench / Readiness display refreshes
+  it("waits for a supported query whose signal has not reported, not for an unsupported one", () => {
+    const withSearch = (availability: "not_ready" | "unsupported") =>
+      ({
+        readiness: readiness({
+          semantic_index: { available: false, ready: false, state: "unknown" },
+        }),
+        queries: { code_search: { availability } },
+      }) as unknown as WorkbenchCapabilities;
+    expect(isFullyReady(withSearch("not_ready"))).toBe(false);
+    expect(isFullyReady(withSearch("unsupported"))).toBe(true);
+  });
 });

@@ -18,15 +18,28 @@ import {
   type ProjectSummary,
 } from "$lib/contracts/projectSummary";
 
+export type ResourceProblem =
+  | { status: "not_ready"; message: string; retryable: boolean }
+  | { status: "error"; message: string; retryable: boolean; kind: string };
 export type ResourceState<T> =
   | { status: "loading" }
-  | { status: "ready"; data: T }
-  | { status: "empty"; data: T }
-  | { status: "not_ready"; message: string; retryable: boolean }
+  /** `problem` says why the latest refresh could not replace this data. */
+  | { status: "ready"; data: T; problem?: ResourceProblem }
+  | { status: "empty"; data: T; problem?: ResourceProblem }
   | { status: "unsupported"; message: string }
-  | { status: "error"; message: string; retryable: boolean; kind: string };
+  | ResourceProblem;
 export type InventoryState = ResourceState<SourceManifest>;
 export type ProjectSummaryState = ResourceState<ProjectSummary>;
+
+/** The state to show after a refresh: a failed one keeps the last good data. */
+export function keepLastGood<T>(
+  previous: ResourceState<T> | null,
+  next: ResourceState<T>,
+): ResourceState<T> {
+  const hasData = previous?.status === "ready" || previous?.status === "empty";
+  const failed = next.status === "not_ready" || next.status === "error";
+  return hasData && failed ? { ...previous, problem: next } : next;
+}
 
 export async function loadCapabilities(
   fetcher: typeof fetch,
