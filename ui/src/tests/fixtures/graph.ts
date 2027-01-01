@@ -57,7 +57,6 @@ export const completeGraphResponse = {
         direction: "outgoing",
       },
     ],
-    view_revision: { start: 41, end: 41, coherent: true },
     truncated: false,
   },
   truncated: false,

@@ -19,8 +19,8 @@ The workbench itself (`ui/src`) leads with project identity, readiness, and sour
 rather than the primary explanation of a project. Every state-changing action it exposes calls the
 same SemSource HTTP contract available to headless clients, and the graph view consumes the
 existing `POST /code-context/context` contract with `want: ["graph"]` rather than a UI-only
-projection endpoint, tolerating truncated or incoherent-revision responses by retaining previously
-resolved nodes and facts instead of discarding them.
+projection endpoint. Each graph reply replaces the displayed graph, and a truncated one is shown with a
+caveat.
 ## Requirements
 ### Requirement: SemSource owns the reference workbench
 

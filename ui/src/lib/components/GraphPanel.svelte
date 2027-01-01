@@ -4,9 +4,9 @@
   import { queryGraph, type GraphQuery } from "$lib/api/graph";
   import { FusionSearchError, isSameOriginRelativeHref } from "$lib/api/search";
   import {
+    buildGraph,
     emptyGraph,
-    syncGraph,
-    type GraphSyncResult,
+    type CanonicalGraph,
   } from "$lib/graph/model";
   import { groupEntities } from "$lib/graph/drilldown";
   import type { GraphRendererFactory } from "$lib/graph/renderer";
@@ -37,10 +37,7 @@
     code?: string;
     retryable: boolean;
   } | null>(null);
-  let result = $state<GraphSyncResult>({
-    graph: emptyGraph(),
-    mode: "complete",
-  });
+  let graph = $state<CanonicalGraph>(emptyGraph());
   let selectedHandle = $state<string | null>(null);
   let focusedHandles = $state<string[]>([]);
   let queryNotice = $state<string | null>(null);
@@ -94,7 +91,7 @@
     queryNotice = null;
     noticeCaveats = [];
     graphCaveats = [];
-    result = { graph: emptyGraph(), mode: "complete" };
+    graph = emptyGraph();
     resultQuery = "";
     selectedHandle = null;
     focusedHandles = [];
@@ -150,18 +147,11 @@
         noticeCaveats = answerCaveats(response);
         return;
       }
-      result = syncGraph(result.graph, response.graph, response.nodes);
+      graph = buildGraph(response.graph, response.nodes);
       graphCaveats = answerCaveats(response);
       resultQuery = graphQuery;
       focusedHandles = response.graph.nodes.map((node) => node.handle);
-      if (
-        !selectedHandle ||
-        !result.graph.nodes.some((node) => node.handle === selectedHandle)
-      )
-        selectedHandle = groupEntities(
-          result.graph.nodes,
-          resultQuery,
-        ).selectedHandle;
+      selectedHandle = groupEntities(graph.nodes, resultQuery).selectedHandle;
     } catch (cause) {
       if (request.signal.aborted || current !== generation) return;
       error =
@@ -199,12 +189,6 @@
       <p class="eyebrow">Investigation drill-down</p>
       <h2 id="graph-heading">Graph drill-down</h2>
     </div>
-    {#if result.graph.revision}
-      <span
-        >Revision {result.graph.revision.start}-{result.graph.revision
-          .end}</span
-      >
-    {/if}
   </div>
 
   {#if !capability}
@@ -277,22 +261,16 @@
               onclick={() => void retryErrored()}>{retryLabel}</button
             >{/if}
         </div>{/if}
-      {#if result.mode === "partial"}
-        <p class="warning" role="status" aria-label="Partial graph projection">
-          {result.reason}. Existing graph items were retained; retry for a
-          complete coherent revision.
-        </p>
-      {/if}
       <AnswerCaveats title="Limits of the graph shown" caveats={graphCaveats} />
     </div>
-    {#if queryNotice || result.graph.nodes.length > 0}
+    {#if queryNotice || graph.nodes.length > 0}
       <p class="result-note">
         Query results. Readiness checks do not refresh these results.
       </p>
     {/if}
-    {#if result.graph.nodes.length > 0}
+    {#if graph.nodes.length > 0}
       <GraphView
-        graph={result.graph}
+        {graph}
         {focusedHandles}
         bind:selectedHandle
         {rendererFactory}
@@ -324,10 +302,6 @@
   .section-heading h2 {
     margin-bottom: 0;
     font-size: 1.45rem;
-  }
-  .section-heading span {
-    color: var(--muted);
-    font-size: 0.85rem;
   }
   .eyebrow {
     margin-bottom: 0.55rem;
@@ -377,19 +351,14 @@
     color: var(--muted);
     font-size: 0.85rem;
   }
-  .truth-state,
-  .warning {
+  .truth-state {
     padding: 0.9rem 1rem;
     border-radius: 0.75rem;
     color: var(--muted);
     background: var(--surface-raised);
   }
-  .truth-state p,
-  .warning {
+  .truth-state p {
     margin-bottom: 0;
-  }
-  .warning {
-    color: var(--warning);
   }
   .error {
     color: var(--danger);

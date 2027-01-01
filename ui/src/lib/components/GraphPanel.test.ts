@@ -119,17 +119,139 @@ describe("GraphPanel", () => {
     );
   });
 
-  it("retains prior items and visibly asks for retry on a partial revision", async () => {
-    const exact = parseFusionResponse(completeGraphResponse);
-    const partialValue = structuredClone(completeGraphResponse);
-    partialValue.nodes = [partialValue.nodes[0]];
-    partialValue.graph.nodes = [partialValue.graph.nodes[0]];
-    partialValue.graph.edges = [];
-    partialValue.graph.view_revision = { start: 41, end: 42, coherent: false };
+  // spec: source-workbench / Capability-gated explicit directed graph projection
+  it("replaces the graph and selection on each graph reply and keeps them otherwise", async () => {
+    const answer = {
+      contract_version: "2",
+      provenance: "deterministic",
+      truncated: false,
+    };
+    // Holds Beta, which the user has selected, and names Alpha without details.
+    const gamma = parseFusionResponse({
+      ...answer,
+      nodes: [
+        { name: "Beta", kind: "function", handle: "handle-b" },
+        { name: "Gamma", kind: "function", handle: "handle-g" },
+      ],
+      graph: {
+        nodes: [{ handle: "handle-b" }, { handle: "handle-g" }],
+        edges: [
+          {
+            id: "handle-g|calls|handle-a",
+            source: "handle-g",
+            target: "handle-a",
+            predicate: "calls",
+            direction: "outgoing",
+          },
+        ],
+        truncated: true,
+      },
+    });
+    const alpha = parseFusionResponse(completeGraphResponse);
     const query = vi
       .fn()
-      .mockResolvedValueOnce(exact)
-      .mockResolvedValueOnce(parseFusionResponse(partialValue));
+      .mockResolvedValueOnce(alpha)
+      .mockResolvedValueOnce(gamma)
+      .mockResolvedValueOnce(
+        parseFusionResponse({ ...answer, misses: [{ query: "Nope" }] }),
+      )
+      .mockResolvedValueOnce(
+        parseFusionResponse({
+          ...answer,
+          deferred: true,
+          defer_reason: "index_not_ready",
+        }),
+      )
+      .mockRejectedValueOnce(new FusionSearchError("Broken", "bad", false))
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValueOnce(alpha);
+    const renderers: FakeRenderer[] = [];
+    render(GraphPanel, {
+      capability: ready,
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory(renderers),
+    });
+    const ask = async (text: string) => {
+      const box = screen.getByRole("searchbox", { name: /graph query/i });
+      await userEvent.clear(box);
+      await userEvent.type(box, `${text}{Enter}`);
+    };
+    const entity = (name: RegExp) => screen.findByRole("button", { name });
+    const shown = () => {
+      const buttons = within(
+        screen.getByRole("list", { name: /graph entities/i }),
+      ).getAllByRole("button");
+      const name = (button: HTMLElement) =>
+        button.querySelector("strong")?.textContent;
+      return {
+        entities: buttons.map(name),
+        selected: buttons
+          .filter((button) => button.getAttribute("aria-pressed") === "true")
+          .map(name),
+        limits: screen.queryByRole("note", {
+          name: "Limits of the graph shown",
+        })?.textContent,
+      };
+    };
+
+    await ask("Alpha");
+    await userEvent.click(await entity(/^Beta/));
+    expect(shown().selected).toEqual(["Beta"]);
+    await vi.waitFor(() => expect(renderers).toHaveLength(1));
+
+    await ask("Gamma");
+    await entity(/^Gamma/);
+    const gammaShown = {
+      entities: ["Gamma", "Beta", "Unresolved: handle-a"],
+      selected: ["Gamma"],
+      limits: expect.stringContaining(
+        "Some facts, relationships or evidence may be missing.",
+      ),
+    };
+    expect(shown()).toEqual(gammaShown);
+    expect(document.body).not.toHaveTextContent(/retry|retained/i);
+    const drawn = renderers[0]?.setGraph.mock.calls.at(-1)?.[0];
+    expect(drawn?.nodes.map((node) => node.handle)).toEqual([
+      "handle-a",
+      "handle-b",
+      "handle-g",
+    ]);
+    expect(drawn?.edges.map((edge) => edge.id)).toEqual([
+      "handle-g|calls|handle-a",
+    ]);
+    expect(
+      screen.getByRole("region", { name: /selected entity details/i }),
+    ).toHaveTextContent("handle-g → handle-a");
+
+    await ask("Nope");
+    await screen.findByText(/no governed graph entities matched/i);
+    expect(shown()).toEqual(gammaShown);
+    await ask("Later");
+    await screen.findByText(/last graph query was deferred/i);
+    expect(shown()).toEqual(gammaShown);
+    await ask("Broken");
+    await screen.findByRole("alert");
+    expect(shown()).toEqual(gammaShown);
+    await ask("Slow");
+    await userEvent.click(await entity(/^Cancel$/));
+    expect(shown()).toEqual(gammaShown);
+
+    await ask("Alpha");
+    await entity(/^Alpha/);
+    expect(shown()).toEqual({
+      entities: ["Alpha", "Beta", "Unresolved: missing-handle"],
+      selected: ["Alpha"],
+      limits: undefined,
+    });
+  });
+
+  // spec: source-workbench / Capability-gated explicit directed graph projection
+  it("resets the selection when the same query is run again", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValue(parseFusionResponse(completeGraphResponse));
     render(GraphPanel, {
       capability: ready,
       errorContract: "1",
@@ -138,19 +260,36 @@ describe("GraphPanel", () => {
       rendererFactory: rendererFactory([]),
     });
     await submitGraph();
-    await screen.findByRole("list", { name: /graph entities/i });
+    await userEvent.click(await screen.findByRole("button", { name: /^Beta/ }));
+    expect(query).toHaveBeenCalledOnce();
     await userEvent.click(
       screen.getByRole("button", { name: /investigate graph/i }),
     );
-    expect(
-      await screen.findByRole("status", { name: /partial graph projection/i }),
-    ).toHaveTextContent(/retained.*retry/i);
-    expect(
-      within(screen.getByRole("list", { name: /graph entities/i })).getByRole(
-        "button",
-        { name: /^Beta/ },
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Alpha/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
       ),
-    ).toBeInTheDocument();
+    );
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  // spec: source-workbench / Capability-gated explicit directed graph projection
+  it("does not call the graph truncated when only the top-level flag is set", async () => {
+    render(GraphPanel, {
+      capability: ready,
+      errorContract: "1",
+      graphContract: "1",
+      query: vi
+        .fn()
+        .mockResolvedValue(
+          parseFusionResponse({ ...completeGraphResponse, truncated: true }),
+        ),
+      rendererFactory: rendererFactory([]),
+    });
+    await submitGraph();
+    await screen.findByRole("list", { name: /graph entities/i });
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
   it("preserves a retryable classified graph error and retries", async () => {
@@ -519,6 +658,7 @@ describe("GraphPanel", () => {
     expect(buttons[3]).toHaveAttribute("aria-pressed", "false");
   });
 
+  // spec: source-workbench / Drill-down presents resolved knowledge first
   it("never auto-selects an unresolved endpoint when no resolved node is present", async () => {
     const value = {
       contract_version: "2",
@@ -535,7 +675,6 @@ describe("GraphPanel", () => {
             direction: "outgoing",
           },
         ],
-        view_revision: { start: 1, end: 1, coherent: true },
         truncated: false,
       },
       truncated: false,
@@ -581,9 +720,10 @@ describe("GraphPanel", () => {
     ).toBeInTheDocument();
   });
 
-  it("refreshes the renderer for revision changes and kills it on unmount", async () => {
+  // spec: source-workbench / Truthful evidence presentation
+  it("refreshes the renderer when stable entities get new evidence and kills it on unmount", async () => {
     const secondValue = structuredClone(completeGraphResponse);
-    secondValue.graph.view_revision = { start: 42, end: 42, coherent: true };
+    secondValue.graph.edges[0].evidence = [{ source: "ast", confidence: 0.4 }];
     const query = vi
       .fn()
       .mockResolvedValueOnce(parseFusionResponse(completeGraphResponse))
@@ -604,6 +744,9 @@ describe("GraphPanel", () => {
     await vi.waitFor(() =>
       expect(renderers[0]?.setGraph).toHaveBeenCalledTimes(2),
     );
+    expect(
+      screen.getByRole("region", { name: /selected entity details/i }),
+    ).toHaveTextContent("Confidence 0.4");
     view.unmount();
     expect(renderers[0]?.kill).toHaveBeenCalledOnce();
   });

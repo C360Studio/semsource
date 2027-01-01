@@ -296,8 +296,8 @@ The release candidate adopts the governed projection shipped for
 workbench calls the existing `POST /code-context/context` route with `want: ["graph"]`; there is no
 separate projection endpoint and GraphQL is not part of this slice. Returned handles remain opaque,
 and missing node details are shown as unresolved only when an explicit edge names that endpoint.
-Truncated, incoherent, or zero-revision projections retain prior graph items instead of interpreting
-bounded omissions as deletion. Unit/component, desktop/narrow accessibility, and non-intercepted
+Each new graph replaces the one on screen; a truncated graph says that some facts, relationships or
+evidence may be missing. Unit/component, desktop/narrow accessibility, and non-intercepted
 Caddy-to-SemSource smoke coverage prove the ready graph and valid no-graph states.
 
 Build and smoke the local `./ui` source explicitly:
