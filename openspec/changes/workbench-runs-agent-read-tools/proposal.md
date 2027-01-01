@@ -2,7 +2,7 @@
 
 Approved-by:
 
-Track: design (adds Requirements to `source-workbench` and `mcp-gateway-contract`, and changes two). No tool, tool
+Track: design (adds Requirements to `source-workbench` and `mcp-gateway-contract`, and changes three). No tool, tool
 argument, stored data, entity ID or setting changes. What agents receive stays byte for byte the same.
 
 ## Why
@@ -42,8 +42,9 @@ Approving accepts the recommended option of each decision unless you name anothe
   short IDs; the graph view needs full ones. Agents do not ask, so their replies do not grow. Alternatives: teach the web
   routes short IDs (wider change, one more lookup per click), or rebuild the ID in the browser (a second copy of the
   ID rules).
-- **Commits and media files do not open in the graph view (recommended).** No query route draws them today. Their results
-  have no button. Alternative: a new graph route, which is beyond this issue.
+- **Git entries, media files, folders and whole repositories do not open in the graph view (recommended).** No query route
+  draws them today. Their results have no button. Code, passages, settings and dependencies do open. Alternative: extend
+  the graph routes, which is beyond this issue.
 - **Two pull requests under this one approval (recommended).** Each is about the size of #964. After part 1 a person can
   already run all six tools. Alternative: one pull request of roughly 1,500 changed lines, tests included.
 
