@@ -675,6 +675,47 @@ describe("GraphPanel", () => {
   });
 
   // spec: source-workbench / Truthful evidence presentation
+  it("drops both caveats with the graph when the contract changes", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(
+        parseFusionResponse({
+          ...completeGraphResponse,
+          unhydrated: [{ handle: "opaque-1", reason: "error" }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        parseFusionResponse({
+          contract_version: "2",
+          provenance: "deterministic",
+          truncated: false,
+          misses: [{ query: "Alpha" }],
+          bodies_not_indexed: 3,
+        }),
+      );
+    const props = {
+      capability: ready,
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory([]),
+    };
+    const view = render(GraphPanel, props);
+    await submitGraph();
+    await screen.findByRole("note");
+    await userEvent.click(
+      screen.getByRole("button", { name: /investigate graph/i }),
+    );
+    await vi.waitFor(() => expect(screen.getAllByRole("note")).toHaveLength(2));
+
+    await view.rerender({ ...props, errorContract: "2" });
+    expect(
+      screen.getByRole("button", { name: /investigate graph/i }),
+    ).toBeEnabled();
+    expect(screen.queryAllByRole("note")).toEqual([]);
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
   it("does not blame the index when every match failed to load", async () => {
     render(GraphPanel, {
       capability: ready,

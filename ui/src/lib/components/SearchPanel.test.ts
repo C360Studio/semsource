@@ -566,6 +566,16 @@ describe("SearchPanel", () => {
   });
 
   // spec: source-workbench / Truthful evidence presentation
+  it("names no cause for a deferral reason it does not know", async () => {
+    await searchFor({ deferred: true, defer_reason: "shard_moving" });
+    expect(
+      await screen.findByText(/code search withheld its answer/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/shard moving/i)).toBeInTheDocument();
+    expect(screen.queryByText(/ready index/i)).not.toBeInTheDocument();
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
   it.each([
     ["error", "The body could not be read."],
     ["not_found", "This lookup did not find the body."],
