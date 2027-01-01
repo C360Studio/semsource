@@ -354,3 +354,44 @@ export function parseFusionResponse(value: unknown): FusionResponse {
     truncated: item.truncated,
   };
 }
+
+export type FusionLimits = Partial<
+  Pick<
+    FusionResponse,
+    | "unhydrated"
+    | "damaged_entities"
+    | "bodies_not_indexed"
+    | "excluded"
+    | "merge"
+    | "graph"
+  >
+>;
+
+/**
+ * The limit fields of any tool's reply. Each is read on its own: one that cannot
+ * be read only loses its sentence, since the reply itself is shown whole.
+ */
+export function readLimits(item: Record<string, unknown>): FusionLimits {
+  const read = <T>(parse: () => T): T | undefined => {
+    try {
+      return parse();
+    } catch {
+      return undefined;
+    }
+  };
+  return {
+    unhydrated: read(() =>
+      optionalArray(item.unhydrated, "unhydrated", parseUnhydrated),
+    ),
+    damaged_entities: read(() =>
+      optionalInteger(item, "damaged_entities", "response"),
+    ),
+    bodies_not_indexed: read(() =>
+      optionalInteger(item, "bodies_not_indexed", "response"),
+    ),
+    excluded: read(() =>
+      optionalArray(item.excluded, "excluded", parseExcluded),
+    ),
+    merge: read(() => parseMerge(item.merge)),
+  };
+}

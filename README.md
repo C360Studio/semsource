@@ -278,7 +278,7 @@ This is the completed successful trusted publication and release-smoke workflow 
 | Service             | Port             | Description                                                               |
 | ------------------- | ---------------- | ------------------------------------------------------------------------- |
 | Caddy               | `localhost:3000` | Reverse proxy for UI, GraphQL, status APIs, and `/ws` `ENTITY_STATES` watch |
-| SemSource workbench | internal `:3000` | Source/readiness/search workbench                                         |
+| SemSource workbench | internal `:3000` | Source/readiness, agent read tools and graph drill-down                   |
 
 Useful ui-profile endpoints (via Caddy on `:3000`):
 
@@ -289,6 +289,12 @@ Useful ui-profile endpoints (via Caddy on `:3000`):
 | `http://localhost:3000/graphql`                | GraphQL gateway                                                               |
 | `http://localhost:3000/source-manifest/status` | SemSource readiness/status                                                    |
 | `ws://localhost:3000/ws`                       | `ENTITY_STATES` KV-watch stream export (`put`/`delete`/`poisoned`/`synced`)   |
+
+The workbench's search panel runs the six read tools an agent has (`code_search`, `code_context`, `doc_context`,
+`code_impact`, `graph_search` and `code_changes`) with the same arguments. The browser calls the agents' own MCP endpoint,
+`/mcp-gateway/mcp`, and shows the whole reply and its exact text, so any MCP client gets the same answer. A tool can be run
+while an index is still catching up; the panel names the index, as an agent would get that reply too. The panel cannot
+add or remove sources. The capability document advertises the endpoint as `queries.agent_tools`.
 
 The release candidate adopts the governed projection shipped for
 [SemStreams #533](https://github.com/C360Studio/semstreams/issues/533) in

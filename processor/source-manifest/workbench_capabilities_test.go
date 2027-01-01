@@ -175,6 +175,31 @@ func TestWorkbenchCapabilities_PartialAndUnavailableSignals(t *testing.T) {
 	}
 }
 
+// TestWorkbenchCapabilities_AgentToolsIgnoreReadiness: the MCP endpoint is
+// advertised ready with no dependency, whatever the indexes' state (#925).
+//
+// spec: source-workbench / The capability document names the agent tool endpoint
+func TestWorkbenchCapabilities_AgentToolsIgnoreReadiness(t *testing.T) {
+	building := capabilityStatusResult{status: semgraph.IndexStatusResponse{State: "building", TargetRevision: 42, Lag: 42}}
+	c := newCapabilityTestComponent(t, PhaseSeeding, true, map[string]capabilityStatusResult{
+		"graph-index":   building,
+		"graph-lexical": building,
+	})
+	rec := httptest.NewRecorder()
+	c.handleWorkbenchCapabilities(rec, httptest.NewRequest(http.MethodGet, "/source-manifest/capabilities", nil))
+	var got workbenchCapabilitiesResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.ContractVersion != 1 {
+		t.Errorf("contract_version = %d, want 1", got.ContractVersion)
+	}
+	assertCapability(t, got.Queries, "agent_tools", capabilityReady, http.MethodPost, "/mcp-gateway/mcp")
+	if tools := got.Queries["agent_tools"]; len(tools.Readiness) != 0 || tools.Reason != nil {
+		t.Errorf("agent_tools = %+v, want no readiness dependency and no reason", tools)
+	}
+}
+
 func TestWorkbenchCapabilities_MalformedStatusAndUnavailableActions(t *testing.T) {
 	c := newCapabilityTestComponent(t, PhaseReady, false, map[string]capabilityStatusResult{
 		"graph-index":   {status: readyIndexStatus(7)},

@@ -5,7 +5,7 @@
     ResourceProblem,
     ResourceState,
   } from "$lib/api/workbench";
-  import type { CodeSearch } from "$lib/api/search";
+  import type { ListTools, RunTool } from "$lib/api/agentTools";
   import type { GraphQuery } from "$lib/api/graph";
   import type { GraphRendererFactory } from "$lib/graph/renderer";
   import type { WorkbenchCapabilities } from "$lib/contracts/capabilities";
@@ -13,7 +13,10 @@
     sourceKey,
     type ManifestSource,
   } from "$lib/contracts/sourceManifest";
-  import { deriveReadinessCoverage } from "$lib/state/readiness";
+  import {
+    deriveReadinessCoverage,
+    laggingIndexes,
+  } from "$lib/state/readiness";
   import CapabilityCard from "./CapabilityCard.svelte";
   import SearchPanel from "./SearchPanel.svelte";
   import GraphPanel from "./GraphPanel.svelte";
@@ -25,7 +28,8 @@
     loading,
     error,
     onRetry,
-    search,
+    listTools,
+    runTool,
     graphQuery,
     graphRendererFactory,
   }: {
@@ -35,7 +39,8 @@
     loading: boolean;
     error: string | { message: string; kind: string } | null;
     onRetry: () => void;
-    search?: CodeSearch;
+    listTools?: ListTools;
+    runTool?: RunTool;
     graphQuery?: GraphQuery;
     graphRendererFactory?: GraphRendererFactory;
   } = $props();
@@ -363,9 +368,10 @@
       {/if}
 
       <SearchPanel
-        capability={capabilities.queries.code_search}
-        errorContract={capabilities.contracts.fusion_http_error}
-        {search}
+        capability={capabilities.queries.agent_tools}
+        indexes={laggingIndexes(capabilities)}
+        list={listTools}
+        run={runTool}
       />
     {/key}
   {/if}

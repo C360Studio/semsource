@@ -42,6 +42,7 @@ async function pollCapabilities(request) {
         json.readiness?.source?.state === "ready" &&
         json.queries?.source_inventory?.availability === "ready" &&
         json.queries?.code_search?.availability === "ready" &&
+        json.queries?.agent_tools?.availability === "ready" &&
         json.queries?.graph_projection?.availability === "ready" &&
         json.contracts?.fusion_graph_projection === "1"
       ) {
@@ -468,11 +469,8 @@ test("workbench exposes real search evidence and keyboard detail", async ({
     page.getByText("/workspace", { exact: true }).first(),
   ).toBeVisible();
 
-  const search = page.getByLabel(/search code/i);
-  const searchButton = page.getByRole("button", {
-    name: "Search",
-    exact: true,
-  });
+  const tool = page.getByLabel("Tool", { exact: true });
+  const query = page.locator("#argument-query");
   const graphInput = page.getByLabel(/graph query/i);
   const graphButton = page.getByRole("button", { name: /investigate graph/i });
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(
@@ -483,38 +481,17 @@ test("workbench exposes real search evidence and keyboard detail", async ({
   await page.keyboard.press("Tab");
   await expect(graphButton).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(search).toBeFocused();
+  await expect(tool).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(query).toBeFocused();
   await page.keyboard.type("UiProfileFixtureAlpha");
-  await page.keyboard.press("Tab");
-  await expect(searchButton).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(search).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(searchButton).toBeFocused();
   await page.keyboard.press("Enter");
 
-  const results = page.getByRole("list", { name: /code search results/i });
-  await expect(results).toBeVisible({ timeout: pollTimeoutMs });
-  const resultButtons = results.getByRole("button");
-  expect(await resultButtons.count()).toBeGreaterThan(0);
-  const keyboardTarget = resultButtons.first();
-  const selectedName = (
-    await keyboardTarget.locator("strong").textContent()
-  )?.trim();
-  await page.keyboard.press("Tab");
-  await expect(keyboardTarget).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(searchButton).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(keyboardTarget).toBeFocused();
-  await page.keyboard.press("Enter");
-  const detail = page.getByRole("article", { name: /result detail/i });
-  await expect(detail).toBeVisible();
-  await expect(detail.getByRole("heading", { level: 3 })).toHaveText(
-    selectedName || /UiProfileFixture/,
-  );
-  await expect(detail).toContainText(/provenance/i);
-  await expect(detail).toContainText(/workbench_fixture\.go/i);
+  const reply = page.getByRole("article", { name: "Tool reply" });
+  await expect(reply).toBeVisible({ timeout: pollTimeoutMs });
+  await expect(reply).toContainText(/provenance/i);
+  await expect(reply).toContainText(/workbench_fixture\.go/i);
 
   const graphQuery = "UiProfileFixtureAlpha";
   const graphResponsePromise = page.waitForResponse((candidate) => {
@@ -562,4 +539,79 @@ test("workbench exposes real search evidence and keyboard detail", async ({
   await expect(
     page.getByRole("region", { name: /selected entity details/i }),
   ).toContainText(/UiProfileFixtureAlpha/i);
+});
+
+// Calls one tool as an MCP client without the workbench does.
+async function callToolDirectly(request, href, name, args) {
+  const headers = { Accept: "application/json, text/event-stream" };
+  const post = (data) =>
+    request.post(href, { headers, data: { jsonrpc: "2.0", ...data } });
+  const opened = await post({
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "ui-profile-smoke", version: "1" },
+    },
+  });
+  headers["Mcp-Session-Id"] = opened.headers()["mcp-session-id"];
+  await post({ method: "notifications/initialized" });
+  const response = await post({
+    id: 2,
+    method: "tools/call",
+    params: { name, arguments: args },
+  });
+  const body = await expectBackendResponse(response, `tools/call ${name}`);
+  await request.delete(href, { headers });
+  const data = body.split("\n").find((line) => line.startsWith("data: "));
+  expect(data, bodySnippet(body)).toBeTruthy();
+  return JSON.parse(data.slice("data: ".length)).result.content[0].text;
+}
+
+// One call per read tool through Caddy against the real backend: the page shows
+// exactly the text another MCP client gets to the same call (#925).
+// spec: source-workbench / The search panel runs the agent read tools
+// spec: source-workbench / The capability document names the agent tool endpoint
+test("workbench runs each agent read tool and shows the agent's own reply", async ({
+  page,
+  request,
+}) => {
+  const { queries } = await pollCapabilities(request);
+  expect(queries.agent_tools).toEqual({
+    availability: "ready",
+    method: "POST",
+    href: "/mcp-gateway/mcp",
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const symbol = "UiProfileFixtureAlpha";
+  for (const [name, args, evidence] of [
+    ["code_search", { query: symbol, limit: 5 }, "workbench_fixture.go"],
+    ["code_context", { query: symbol }, "semsource workbench alpha"],
+    ["doc_context", { query: "optional workbench readiness" }, "README.md"],
+    ["code_impact", { query: symbol, limit: 1 }, "UiProfileFixtureBeta"],
+    ["graph_search", { query: symbol }, symbol],
+    // The fixture has no versions, so the tool says so in its own words.
+    ["code_changes", { project: "fixture", from: "1", to: "2" }, ""],
+  ]) {
+    await page.getByLabel("Tool", { exact: true }).selectOption(name);
+    for (const [argument, value] of Object.entries(args))
+      await page.locator(`#argument-${argument}`).fill(String(value));
+    for (const unused of ["repository", "limit", "offset"])
+      if (!(unused in args) && (await page.locator(`#argument-${unused}`).count()))
+        await page.locator(`#argument-${unused}`).fill("");
+    await expect(async () => {
+      await page.getByRole("button", { name: "Run tool" }).click();
+      const reply = page.getByRole("article", { name: "Tool reply" });
+      await expect(reply).toContainText(JSON.stringify(args));
+      const shown = (await reply.locator("pre, .plain").last().textContent()) ?? "";
+      expect(shown).toContain(evidence);
+      expect(shown).toBe(
+        await callToolDirectly(request, queries.agent_tools.href, name, args),
+      );
+    }, `${name}: the page and another MCP client get the same text`).toPass({
+      timeout: seededReadTimeoutMs,
+      intervals: [pollIntervalMs],
+    });
+  }
 });

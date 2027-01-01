@@ -63,3 +63,36 @@ export function isFullyReady(
     )
   );
 }
+
+export interface LaggingIndex {
+  label: string;
+  state: string;
+  reason?: string;
+}
+
+/**
+ * The indexes that are not ready, each with the reason the backend supplies. An
+ * index that is only building carries none on its own signal; the queries that
+ * depend on it do.
+ */
+export function laggingIndexes(
+  capabilities: WorkbenchCapabilities,
+): LaggingIndex[] {
+  return (["structural_index", "semantic_index"] as const).flatMap((key) => {
+    const signal = capabilities.readiness[key];
+    if (signal.ready) return [];
+    const reason =
+      signal.reason ??
+      Object.values(capabilities.queries).find(
+        (query) =>
+          query.availability !== "ready" && query.readiness?.includes(key),
+      )?.reason;
+    return [
+      {
+        label: READINESS_LABELS[key],
+        state: signal.state,
+        reason: reason?.message,
+      },
+    ];
+  });
+}

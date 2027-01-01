@@ -5,13 +5,6 @@ import {
 import { resolveAdvertisedRoute } from "./advertisedRoute";
 import type { Capability } from "$lib/contracts/capabilities";
 
-export type CodeSearch = (
-  href: string,
-  query: string,
-  errorContract: string | undefined,
-  signal: AbortSignal,
-) => Promise<FusionResponse>;
-
 export class FusionSearchError extends Error {
   constructor(
     message: string,
@@ -82,7 +75,7 @@ export async function postFusionRequest(
   href: string,
   request: { query: string; want?: string[] },
   errorContract: string | undefined,
-  label: "Code search" | "Graph query",
+  label: "Graph query",
   signal?: AbortSignal,
 ): Promise<FusionResponse> {
   try {
@@ -160,21 +153,4 @@ export async function postFusionRequest(
       false,
     );
   }
-}
-
-export async function searchCode(
-  fetcher: typeof fetch,
-  href: string,
-  query: string,
-  errorContract: string | undefined,
-  signal?: AbortSignal,
-): Promise<FusionResponse> {
-  return postFusionRequest(
-    fetcher,
-    href,
-    { query },
-    errorContract,
-    "Code search",
-    signal,
-  );
 }
