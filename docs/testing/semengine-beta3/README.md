@@ -1,4 +1,4 @@
-# SemEngine v0.1.0-beta.3 candidate on SemSource (#962)
+# SemEngine v0.1.0-beta.3 on SemSource (#962)
 
 The two checks [semengine#1238](https://github.com/C360Studio/semengine/issues/1238) asked for before the beta.3 tag:
 the tier 1 search-quality test, and the [beta.2 trial](../semengine-beta2/README.md) repeated on the candidate. Run on
@@ -6,9 +6,21 @@ the tier 1 search-quality test, and the [beta.2 trial](../semengine-beta2/README
 
 **Both pass.** No SemSource code or configuration change was needed, and nothing looks like a SemEngine defect.
 
+**The tag is the tested commit.** `v0.1.0-beta.3` was tagged on 2027-01-01 at `1873a7ffd7e1aec619dd13bd3cf95ffbc8d0c49d`,
+and SemSource now pins the tag. Every candidate run below used that commit before it was tagged, and none was repeated.
+The module downloaded by the tag and by the earlier pseudo-version holds the same 4,644 files, byte for byte.
+
+**SemSource has moved since.** The runs used SemSource `2a30d0ee`: `main` at `2318894f` with only the pin moved. This
+branch now also holds `main` up to `0dc57b41`, and no run here covers what that adds:
+
+- Server code: #955 (one readiness rule for a source on `/status`, `/capabilities` and `/health`), #960 (object-store
+  source readiness and skip counts), and #966 and #967 (agent read tools and their results in the workbench, with
+  changes in `processor/source-manifest` and `processor/mcp-gateway`).
+- Workbench UI: #956, #964 and #965.
+
 | Input | Value |
 | --- | --- |
-| SemEngine | `1873a7ffd7e1aec619dd13bd3cf95ffbc8d0c49d`, not tagged yet; pinned as `v0.1.0-beta.2.0.20270101000119-1873a7ffd7e1` |
+| SemEngine | `1873a7ffd7e1aec619dd13bd3cf95ffbc8d0c49d`, run as `v0.1.0-beta.2.0.20270101000119-1873a7ffd7e1`, now `v0.1.0-beta.3` |
 | SemSource | `main` at `2318894f` with only the pin moved (`2a30d0ee`). Native binary SHA-256 `8416d5ce…f5ec`; compose image from the same commit |
 | Beta.2 side (upgrade and control) | `main` at `2318894f`, which pins `v0.1.0-beta.2`. Native binary SHA-256 `7799117a…b562` |
 | Go, NATS | 1.27.5; `nats:2.15.4-alpine@sha256:fa092d22…a523` |
@@ -99,6 +111,7 @@ The raw logs and ID lists stay on the mini. A reader cannot recompute the digest
 
 ## Not checked
 
+- SemSource changes merged after `2318894f`, on a running stack.
 - SemSource's own answer quality (its scorecard bands), and any second model or provider.
 - A panic in a handler, a missing stream, a rule pack, or graph-ingest as a process of its own.
 - The `handler_panic` metric: it could not be read from the stack, so "no panic" rests on the logs.
