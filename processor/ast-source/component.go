@@ -919,8 +919,10 @@ func (c *Component) performFullIndex(ctx context.Context) {
 	var failure *seedsup.Error
 	for _, pw := range c.watchers {
 		scanned, pub, err := c.reindexPath(ctx, pw)
-		if err != nil && ctx.Err() != nil {
-			return // stopped mid-sweep: a shutdown, not a failed reindex
+		if ctx.Err() != nil {
+			// Stopped mid-sweep: a shutdown, neither a failed reindex nor a
+			// clean one. A stop during the last file's publish returns no error.
+			return
 		}
 		if err != nil {
 			c.logger.Error("Periodic reindex failed",

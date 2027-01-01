@@ -126,3 +126,51 @@ func TestReindexFailure_SkippedFileIsOnlyCounted(t *testing.T) {
 		t.Errorf("error_count = %d after the skipped file, want more than %d", after, before)
 	}
 }
+
+// heldStore holds every Put until its context ends, as a slow body store does
+// when the source is stopped.
+type heldStore struct {
+	*fakeStore
+	entered chan struct{}
+}
+
+func (s heldStore) Put(ctx context.Context, _ string, _ []byte) error {
+	s.entered <- struct{}{}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// A stop during the last file's publish ends the pass without an error: it is
+// still no pass in which every folder succeeded.
+//
+// spec: ingestion-readiness / A code source reports that a folder cannot be reindexed
+func TestReindexFailure_StopDuringTheLastFileChangesNothing(t *testing.T) {
+	f := newReindexFixture(t)
+	away := filepath.Join(t.TempDir(), "away")
+	move(t, f.root, away)
+	f.reindex()
+	move(t, away, f.root)
+	f.write("z.ts", "export function last() {}\n") // walked last, the only change
+
+	store := heldStore{fakeStore: newFakeStore(), entered: make(chan struct{})}
+	f.c.bodyStore = store
+	ctx, stop := context.WithCancel(f.ctx)
+	defer stop()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.c.performFullIndex(ctx)
+	}()
+	select {
+	case <-store.entered:
+	case <-f.ctx.Done():
+		t.Fatal("the pass never stored the changed file's body")
+	}
+	stop()
+	select {
+	case <-done:
+	case <-f.ctx.Done():
+		t.Fatal("the pass did not end after the stop")
+	}
+	f.assertLastError("stopped during the last file", folderGone)
+}
