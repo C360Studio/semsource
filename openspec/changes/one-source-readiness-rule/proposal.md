@@ -42,7 +42,7 @@ Approving accepts the recommended option of each decision unless you name anothe
 
 ## What stays unreported in capabilities and health
 
-Every failure after startup that raises only the count was traced per source type (design, Context). These stay so:
+These cases do not set a current source error (see design, Context). Some raise the error count. S3 records unreadable objects separately in its skip totals, and a missing path during seed retries can leave the error count at zero.
 
 - Code, docs, config and media: a file that cannot be read or parsed. One bad file must not flag a source.
 - Any type: one item whose ID is too long or whose entity cannot be built. It is refused for good; the log names it.

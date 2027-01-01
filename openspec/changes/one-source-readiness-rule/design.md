@@ -25,7 +25,7 @@ At main 3750fb1f, and s3 at 2318894f:
   | Type | Whole source unreachable | Single items, count only |
   | --- | --- | --- |
   | Code | **Reindex of a folder fails** (`processor/ast-source/component.go:883-893`) | Files |
-  | Docs | Sets `last_error` within a minute when watched (`roots.go:294-302`) | Files, IDs |
+  | Docs | Watched directories that become unavailable set `last_error` on the next minute check. Deleting a previously indexed single-file root is a deletion (`roots.go:261-302`). | Files, IDs |
   | Config, media | Nothing is raised: they only receive file events | Entities, media IDs |
   | Url | This change | One dead page |
   | Git | Every failed poll sets `last_error` (`handler/git/handler.go:435-523`) | IDs |
