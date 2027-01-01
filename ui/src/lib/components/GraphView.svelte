@@ -35,7 +35,6 @@
   let pendingGraph = $state<CanonicalGraph>({
     nodes: [],
     edges: [],
-    revision: null,
   });
   let renderError = $state<string | null>(null);
   const selectedNode = $derived(

@@ -37,16 +37,9 @@ export interface GraphEdge {
   truncated: boolean;
 }
 
-export interface ViewRevision {
-  start: number;
-  end: number;
-  coherent: boolean;
-}
-
 export interface GraphProjection {
   nodes: GraphNode[];
   edges: GraphEdge[];
-  view_revision?: ViewRevision;
   truncated: boolean;
 }
 
@@ -187,35 +180,6 @@ function parseEdge(value: unknown): GraphEdge {
   };
 }
 
-function parseRevision(value: unknown): ViewRevision {
-  const item = record(value);
-  if (
-    !item ||
-    typeof item.start !== "number" ||
-    !Number.isSafeInteger(item.start) ||
-    item.start < 0 ||
-    typeof item.end !== "number" ||
-    !Number.isSafeInteger(item.end) ||
-    item.end < 0 ||
-    (item.coherent !== undefined && typeof item.coherent !== "boolean")
-  )
-    invalid("view revision");
-  // `coherent` left the envelope in semstreams beta.157 (ViewRevision is
-  // Start/End only since); when absent it is derived from the substance of
-  // the claim — one revision sampled start to end. A present-but-inconsistent
-  // claim is still rejected. See semsource#146.
-  const coherent =
-    typeof item.coherent === "boolean"
-      ? item.coherent
-      : item.start === item.end;
-  if (coherent && item.start !== item.end) invalid("view revision");
-  return {
-    start: item.start,
-    end: item.end,
-    coherent,
-  };
-}
-
 export function parseGraphProjection(value: unknown): GraphProjection {
   const item = record(value);
   if (!item || typeof item.truncated !== "boolean") invalid("truncated flag");
@@ -240,10 +204,6 @@ export function parseGraphProjection(value: unknown): GraphProjection {
   return {
     nodes,
     edges,
-    view_revision:
-      item.view_revision === undefined
-        ? undefined
-        : parseRevision(item.view_revision),
     truncated: item.truncated,
   };
 }

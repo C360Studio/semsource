@@ -98,9 +98,8 @@ those fields.
 SemStreams supplied the canonical projection in PR #577 and released it in `v1.0.0-beta.153`.
 SemSource adopts it through the existing context route with `want: ["graph"]`; it does not create a
 second endpoint, parse opaque handles, fabricate unresolved node details or evidence, or require
-GraphQL. The local model treats truncated, incoherent, and zero-revision projections as partial and
-does not delete prior items merely because they were omitted from a bounded response. It also rejects
-stale complete projections rather than overwriting newer attributes or evidence.
+GraphQL. Each reply replaces the displayed graph, and a truncated one is marked as possibly incomplete
+(#478). Fusion contract 2 no longer sends a view revision.
 
 ### 4. Versioned-source lineage view  ·  contract: EXISTS (our differentiator)
 SemSource retains every indexed version of a source and relates them (ADR-0008, shipped). Surface:
