@@ -316,9 +316,13 @@ the workbench's source list.
   these limits; the page dropped them, so a partial answer could read as a plain
   miss. Search and graph now list them beside the answer: matches that could not be
   read, damaged entities skipped, text the word index lacks, entities left out for
-  containing excluded terms, and when only one kind of search contributed. A note is not always a
-  fault: missing text is normal while indexing. After a truncated graph reply,
-  items kept from an earlier query carry only the latest note (#478).
+  containing excluded terms, and when only one kind of search contributed. A note is
+  not always a fault: missing text is normal while indexing.
+- **Each graph query replaces the graph in the workbench** (#478) and selects its own
+  entity. A reply that was cut short used to mix in the earlier query's entities and
+  keep the earlier one selected. It now adds the note "Some facts, relationships or
+  evidence may be missing." A miss, an error or a background check leaves the graph
+  as it is.
 - **Every external image in the shipped Compose files is pinned by digest** (#471).
   Caddy, in the `ui` profile, is now `2.11.9`. The NATS command that `semsource init`
   and the "cannot connect to NATS" error print starts 2.15.4 with the `max_pending`
@@ -1804,9 +1808,9 @@ cannot be upgraded in place. Consumers should read the
   scripts are read (#845), a failing S3 poll is reported (#462), an S3 source with
   watching off no longer keeps status from `ready` (#957), one file that does not
   parse no longer marks the service degraded (#452), the workbench keeps its page
-  while it refreshes (#475) and lists an answer's limits (#477), stamped builds print
-  one version and the full commit (#470), and the wizards check a repository where it
-  is typed (#498).
+  while it refreshes (#475), lists an answer's limits (#477) and replaces the graph on
+  each query (#478), stamped builds print one version and the full commit (#470), and
+  the wizards check a repository where it is typed (#498).
 - `v1.0.0-beta.20` (**reset and re-ingest**; a config with two git sources of one
   remote repository on different branches no longer starts, #911): the eleventh
   SemEngine release, on SemEngine `v0.1.0-beta.1`. Rust is a code language
@@ -2149,10 +2153,11 @@ The list below is the shape up to the latest public tag, beta.21:
    `ready`. #954: `objects_skipped` per source in status. #475: the workbench polls
    every 30 s when ready, 10 s otherwise. #477: it reads `unhydrated`,
    `damaged_entities`, `bodies_not_indexed`, `excluded`, `merge` and `body_reason`.
-   #452: capabilities and `healthy` follow the aggregate phase; `last_error` only
-   flags; `source_inventory` is always ready. #470: version and commit come from
-   Go's own VCS stamp; the ldflags variable and the Docker `VERSION` argument are
-   gone. Open: #803, #838, #844, #952, #639.
+   #478: one reply, one graph; `view_revision` is ignored. #452: capabilities and
+   `healthy` follow the aggregate phase; `last_error` only flags; `source_inventory`
+   is always ready. #470: version and commit come from Go's own VCS stamp; the
+   ldflags variable and the Docker `VERSION` argument are gone. Open: #803, #838,
+   #844, #952, #639.
 2. `v1.0.0-beta.20` is the eleventh SemEngine release — **clean reseed, not in
    place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
    handles). SemEngine `v0.1.0-beta.1`, Go 1.27.5, nats-server 2.15.4,
