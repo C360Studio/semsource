@@ -64,9 +64,9 @@ alternating: `main` at `0503863e` against the fix at `cf41ec5c`.
   to the body store's stream; a start of `main` added 1,688 messages and about 3,610. On the beta.20 stores the fix still
   writes the passages that beta.20 cut differently, 392 to 504 messages.
 - *Code bodies caused the wait too.* Two of the five timeouts on `main` were reads of a code body.
-- *No slower.* On the kept stores every start of the fix was ready as fast as `main` without a timeout. Cold starts on
+- *The word index is ready no later.* On the kept stores every start of the fix was ready as fast as `main` without a timeout. Cold starts on
   899 Go files (10,298 code bodies), four of each: sources done in 14.2 to 14.5 s against 14.0 to 14.2 s, word index ready in
-  40.7 to 40.8 s on both.
+  40.7 to 40.8 s on both. So the sources finished about 0.3 s later with the fix.
 
 The first row shows that the timeout depends on the store or on chance, so 0 of 8 alone proves little; that no write is
 made is the stronger evidence.
@@ -75,7 +75,8 @@ made is the stronger evidence.
 as a slow consumer and it exited with code 1 in 6 of 6 starts of `main` and 3 of 6 of the fix. This is a documented
 limit (#351), not a new one: the test starts NATS without [`configs/nats.conf`](../../../configs/nats.conf), so
 `max_pending` was the 64 MB default, and the shipped compose file sets 512 MB for this restart. These starts were not
-run again at 512 MB. The fix wrote no body in any of its six.
+run again at 512 MB. The fix wrote no body in any of its six; two of
+its three exited starts also logged a read timeout.
 
 ## Inputs
 
