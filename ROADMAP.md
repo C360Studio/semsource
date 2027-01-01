@@ -335,9 +335,9 @@ the workbench's source list.
 **Checked before the tag**
 
 - *The gate's questions, on the build made for #935* (`739c279d`, not a release; the
-  mini, 2026-12-31 UTC, one run per leg). It scored 61 of 74 at Tier 0 and 60 at Tier 1 on the sem\*
-  inventory (mark 60), 5 of 7 on the relationship band at both (mark 5) and 11 of
-  13 on the OSH inventory at both (mark 11), with no wrong claim.
+  mini, 2026-12-31 UTC, one run per leg). It scored 61 of 74 at Tier 0 and 60 at
+  Tier 1 on the sem\* inventory (mark 60), 5 of 7 on the relationship band at both
+  (mark 5) and 11 of 13 on the OSH inventory at both (mark 11), with no wrong claim.
   [Record](scripts/scorecard/results/SUMMARY-935-short-replies.md). OSH's last
   entry came from one more step in the question set, chosen with the answer key
   known, not from the product (#931).
