@@ -23,8 +23,8 @@ query, so what it leaves out says nothing about the earlier answer, and the earl
 
 - Every reply that holds a graph replaces the graph on screen, truncated or not, and selects from that reply: the entity
   named like the query, otherwise the first resolved one. Today's rule for a first query then holds for every query.
-- A truncated graph adds one line to "Limits of the graph shown": "This graph is incomplete. Some facts, relationships
-  or evidence are left out." It names no cause, because the backend sets the same flag when a read failed.
+- A truncated graph adds one line to "Limits of the graph shown": "Some facts, relationships or evidence may be missing."
+  It names no cause, because the backend sets the same flag when a read failed.
 - The `view_revision` parsing, the revision header, the staleness rules and the partial mode are deleted. A reply that
   still carries the field is accepted and the field ignored.
 
@@ -40,8 +40,8 @@ expand action would be its own action with its own rule for adding to the graph;
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **Results no longer add up across queries (recommended).** A user who wants A and B together must go back and query A
-  again. Alternative: keep earlier graphs behind a switch, which is a new feature.
+- **Results no longer add up across queries (recommended).** To see A again after querying B, query A again. This
+  replaces B's graph. Alternative: keep earlier graphs behind a switch, which is a new feature.
 - **Running the same query again also resets the selection (recommended).** One rule for every reply. Alternative: keep
   the user's selection when the query text is unchanged.
 - **Truncation joins the existing list of limits (recommended).** Alternative: a separate warning box, as today.

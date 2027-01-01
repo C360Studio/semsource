@@ -2,11 +2,25 @@
 
 ### Requirement: Capability-gated explicit directed graph projection
 
-When `graph_projection` is ready, the drill-down SHALL render the nodes, directed relationships, facts and evidence of
-`POST /code-context/context` with `want: ["graph"]`, and SHALL use no other graph endpoint. Handles SHALL be opaque, and
-no relationship SHALL be inferred from a value. Each reply that holds a graph SHALL replace the graph on screen and its
-selection, truncated or not. When the capability is unsupported or not ready, the panel SHALL show the supplied reason
-and request no graph.
+When `graph_projection` is ready, the drill-down SHALL render supplied nodes, directed relationships, typed facts and
+evidence metadata. Node and edge handles SHALL be opaque. Each graph reply, even for a repeated query or a truncated
+graph, SHALL replace the display and reset selection to the queried symbol's entity or otherwise the first resolved
+entity. The graph truncation caveat SHALL appear if and only if `graph.truncated` is true, regardless of top-level truncation.
+
+#### Scenario: Drill-down uses the governed graph contract
+
+- **GIVEN** `graph_projection` is ready
+- **WHEN** the user requests a graph
+- **THEN** SemSource supplies the projection through `POST /code-context/context` with `want: ["graph"]`
+- **AND** SemSource adds no parallel projection endpoint and the drill-down requires no GraphQL
+- **AND** the workbench draws only explicit edges, never inferring them from property values or fusion role maps
+- **AND** a handle without node details appears only as a visibly unresolved endpoint of an explicit edge
+
+#### Scenario: The graph capability is unsupported or not ready
+
+- **WHEN** SemSource reports `graph_projection` as unsupported or not ready
+- **THEN** the workbench shows the supplied reason and keeps supported non-graph capabilities usable
+- **AND** it does not request, infer or synthesize a replacement graph
 
 #### Scenario: Governed graph projection is unavailable
 
@@ -46,8 +60,8 @@ and request no graph.
 - **WHEN** another query returns a truncated graph without some of those entities and relationships
 - **THEN** only the entities and relationships of the new reply are shown
 - **AND** the selection follows the new reply: the queried symbol's entity, otherwise the first resolved entity
-- **AND** a caveat beside the graph says that some facts, relationships or evidence are left out, names no cause and does
-  not advise a retry
+- **AND** a line in the displayed graph's limits says "Some facts, relationships or evidence may be missing."
+  It names no cause and does not advise a retry.
 
 #### Scenario: Complete projection omits previously displayed items
 
