@@ -3,7 +3,7 @@
 ## 0. Approval
 
 - [ ] 0.1 Approve `proposal.md`, `design.md` and the spec deltas, revised after sha256:e26b3fa17a3c for code sources
-  (section 1b). Hold: OPEN-Q proposal awaits owner approval
+  (section 1b).
 
 ## 1. URL source, before the count is dropped
 
