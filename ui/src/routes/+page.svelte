@@ -9,7 +9,6 @@
     type ProjectSummaryState,
   } from "$lib/api/workbench";
   import { WorkbenchClientError } from "$lib/api/http";
-  import { searchCode, type CodeSearch } from "$lib/api/search";
   import { createBootstrapController } from "$lib/state/bootstrap";
   import { createReadinessPoller } from "$lib/state/readinessPoller";
   import { isFullyReady } from "$lib/state/readiness";
@@ -21,8 +20,6 @@
   let projectSummary = $state<ProjectSummaryState | null>(null);
   let loading = $state(true);
   let error = $state<{ message: string; kind: string } | null>(null);
-  const search: CodeSearch = (href, query, errorContract, signal) =>
-    searchCode(fetch, href, query, errorContract, signal);
 
   const bootstrap = createBootstrapController({
     loadCapabilities: (signal) => loadCapabilities(fetch, signal),
@@ -82,5 +79,4 @@
   {loading}
   {error}
   onRetry={refresh}
-  {search}
 />

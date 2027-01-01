@@ -22,6 +22,10 @@ const (
 	readinessUnknown      = "unknown"
 )
 
+// AgentToolsPath is where the composition root mounts the mcp-gateway's MCP
+// endpoint. cmd/semsource tests that the two agree.
+const AgentToolsPath = "/mcp-gateway/mcp"
+
 // Readiness comes from the GRAPH_STATUS KV bucket, one key per producer.
 // semstreams ADR-083 REMOVED the `graph.index.query.status` request/reply
 // subject that these probes used to call; nothing answers it, so the structural
@@ -167,6 +171,9 @@ func (c *Component) buildWorkbenchCapabilities(structural, semantic workbenchInd
 	}
 
 	queries := map[string]workbenchCapability{
+		// The MCP endpoint answers whatever the indexes' state: each tool's reply
+		// says what it lacks, and the workbench shows that reply (#925).
+		"agent_tools": {Availability: capabilityReady, Method: http.MethodPost, Href: AgentToolsPath},
 		// The configured sources are configuration: they wait for no source (#452).
 		"source_inventory": {Availability: capabilityReady, Method: http.MethodGet, Href: "/source-manifest/sources"},
 		"source_status": capabilityForSignal(http.MethodGet, "/source-manifest/status", "source",

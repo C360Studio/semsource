@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { FusionSearchError, searchCode } from "./search";
+import { FusionSearchError, postFusionRequest } from "./search";
+
+const post = (fetcher: typeof fetch, href: string, contract?: string) =>
+  postFusionRequest(
+    fetcher,
+    href,
+    { query: "retry logic" },
+    contract,
+    "Graph query",
+  );
 
 const ok = {
   contract_version: "2",
@@ -8,7 +17,8 @@ const ok = {
   truncated: false,
 };
 
-describe("searchCode", () => {
+describe("postFusionRequest", () => {
+  // spec: source-workbench / Backend parity for workbench actions
   it("posts only the query to the advertised href", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify(ok), {
@@ -16,9 +26,9 @@ describe("searchCode", () => {
         headers: { "Content-Type": "application/json" },
       }),
     );
-    await searchCode(fetcher, "/code-context/search", "retry logic", "1");
+    await post(fetcher, "/code-context/context", "1");
     expect(fetcher).toHaveBeenCalledWith(
-      "/code-context/search",
+      "/code-context/context",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ query: "retry logic" }),
@@ -29,6 +39,7 @@ describe("searchCode", () => {
     });
   });
 
+  // spec: fusion-gateway / Versioned fusion HTTP error envelope
   it.each([
     [400, "invalid_request", "invalid", false],
     [405, "method_not_allowed", "invalid", false],
@@ -55,7 +66,7 @@ describe("searchCode", () => {
         ),
       );
       await expect(
-        searchCode(fetcher, "/code-context/search", "query", "1"),
+        post(fetcher, "/code-context/context", "1"),
       ).rejects.toMatchObject({
         status,
         code,
@@ -65,15 +76,17 @@ describe("searchCode", () => {
     },
   );
 
+  // spec: fusion-gateway / Versioned fusion HTTP error envelope
   it("falls back to a generic status error when the envelope fails to parse, for any status", async () => {
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValue(new Response("not json", { status: 500 }));
     await expect(
-      searchCode(fetcher, "/code-context/search", "query", "1"),
+      post(fetcher, "/code-context/context", "1"),
     ).rejects.toMatchObject({ status: 500, code: "http_error" });
   });
 
+  // spec: fusion-gateway / Versioned fusion HTTP error envelope
   it("does not trust an error body when the contract was not advertised", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(
@@ -90,15 +103,16 @@ describe("searchCode", () => {
       ),
     );
     await expect(
-      searchCode(fetcher, "/code-context/search", "query", undefined),
+      post(fetcher, "/code-context/context", undefined),
     ).rejects.toEqual(
       expect.objectContaining({
-        message: "Code search failed with HTTP 503",
+        message: "Graph query failed with HTTP 503",
         code: "http_error",
       }),
     );
   });
 
+  // spec: fusion-gateway / Versioned fusion HTTP error envelope
   it("sanitizes malformed advertised error bodies", async () => {
     const fetcher = vi
       .fn<typeof fetch>()
@@ -107,26 +121,27 @@ describe("searchCode", () => {
       );
     let error: unknown;
     try {
-      await searchCode(fetcher, "/code-context/search", "query", "1");
+      await post(fetcher, "/code-context/context", "1");
     } catch (cause) {
       error = cause;
     }
     expect(error).toBeInstanceOf(FusionSearchError);
     expect(error).toMatchObject({
-      message: "Code search failed with HTTP 504",
+      message: "Graph query failed with HTTP 504",
       code: "http_error",
       retryable: true,
     });
   });
 
+  // spec: source-workbench / Capability-driven product composition
   it("rejects unsafe or non-relative advertised hrefs without fetching", async () => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(
-      searchCode(fetcher, "https://other.example/search", "query", "1"),
+      post(fetcher, "https://other.example/search", "1"),
     ).rejects.toThrow("unavailable");
-    await expect(
-      searchCode(fetcher, "//other.example/search", "query", "1"),
-    ).rejects.toThrow("unavailable");
+    await expect(post(fetcher, "//other.example/search", "1")).rejects.toThrow(
+      "unavailable",
+    );
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
