@@ -1,0 +1,35 @@
+# Tasks: the workbench runs every agent read tool
+
+## 0. Approval
+
+- [ ] 0.1 Approve `proposal.md`, `design.md` and the spec deltas. Hold: OPEN-Q proposal awaits owner approval
+
+## 1. Part 1: run the tools and show the reply (pull request #966, "Addresses #925")
+
+- [ ] 1.1 `queries.agent_tools` in `workbench_capabilities.go:184`. Proof: `workbench_capabilities_test.go`, and a test in
+  `cmd/semsource` that the advertised path is the mounted one (`run.go:778`).
+- [ ] 1.2 MCP client in `ui/src/lib/api`: session, SSE reply, tool error, protocol error, cancel, always `DELETE`, refusal of
+  a seventh name before any request. Proof: unit tests on responses recorded from the real handler.
+- [ ] 1.3 Form from `inputSchema`: the six real schemas, recorded; omitted against false; whole numbers; required inputs.
+- [ ] 1.4 Reply view and limits sentences. Proof: a test walks each recorded reply and finds every field name and value on
+  the page, an unknown field and markup in a body included.
+- [ ] 1.5 `SearchPanel.svelte` uses 1.2 to 1.4; `searchCode` and its tests go. #475's keep-results tests still hold.
+- [ ] 1.6 Browser tests: one call per tool, an error reply, an index that is behind; keyboard use and the accessibility scan.
+- [ ] 1.7 Container test (`test/ui/ui-profile.spec.mjs:319`): one call per tool through Caddy against the real backend.
+- [ ] 1.8 `README.md`'s workbench text and the `source-workbench` Purpose.
+- [ ] 1.9 UI format, lint, type check, unit and browser tests; focused Go tests; `scripts/ateam test-spec --base origin/main`;
+  each rule mutated to show that a test fails without it.
+
+## 2. Part 2: open a result in the graph view (second pull request, "Closes #925")
+
+- [ ] 2.1 Full IDs on request in `short_id.go:153`. Proof: with the request every shortened ID maps to its source ID, two
+  repositories with one short ID included; without it the result has no `_meta` and the same text.
+- [ ] 2.2 `/doc-context/context` with `want: ["graph"]` and a passage or dependency ID returns that one entity's graph: an
+  integration test, before any UI work relies on it. If it does not, stop and bring D5 back to the owner.
+- [ ] 2.3 "Open in graph" in the reply view and the graph panel. Proof: unit and browser tests for a code, a passage, a
+  `graph_search` and a `code_changes` result, a commit without a button, and a graph that is not ready.
+- [ ] 2.4 The checks of 1.9 again.
+
+## 3. Archive
+
+- [ ] 3.1 Archive the change after the second pull request's approving review record.
