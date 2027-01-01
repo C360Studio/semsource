@@ -1,36 +1,35 @@
 /**
- * Drives a self-healing refresh while the workbench is not ready: starts a
- * repeating timer the moment `sync(true)` is observed, stops it the moment
- * `sync(false)` is observed, and starts a fresh one if readiness regresses
- * (D4). Framework-agnostic and directly testable, matching the
+ * Drives the repeating background refresh: fast while the workbench is not
+ * ready or its last check failed, slower once everything is ready, so that a
+ * later failure still shows. Framework-agnostic and directly testable, matching the
  * `state/bootstrap.ts` controller style.
  */
 export interface ReadinessPoller {
-  /** Reconcile the timer against the current not-ready verdict. */
+  /** Start the timer, or change its pace when the verdict changed. */
   sync(notReady: boolean): void;
-  /** Stop any active timer; safe to call repeatedly. */
+  /** Stop the timer; safe to call repeatedly. */
   stop(): void;
 }
 
 export function createReadinessPoller(
   refresh: () => void,
-  intervalMs = 10_000,
+  notReadyMs = 10_000,
+  readyMs = 30_000,
 ): ReadinessPoller {
-  let timer: ReturnType<typeof setInterval> | null = null;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let pace: number | null = null;
+  function stop(): void {
+    clearInterval(timer);
+    pace = null;
+  }
   return {
     sync(notReady: boolean): void {
-      if (notReady && timer === null) {
-        timer = setInterval(refresh, intervalMs);
-      } else if (!notReady && timer !== null) {
-        clearInterval(timer);
-        timer = null;
-      }
+      const next = notReady ? notReadyMs : readyMs;
+      if (next === pace) return;
+      stop();
+      pace = next;
+      timer = setInterval(refresh, next);
     },
-    stop(): void {
-      if (timer !== null) {
-        clearInterval(timer);
-        timer = null;
-      }
-    },
+    stop,
   };
 }

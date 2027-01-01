@@ -304,7 +304,7 @@ func (c *Component) runSeed(ctx context.Context) error {
 	c.mu.Unlock()
 
 	if !c.config.WatchEnabled {
-		c.publishStatusReport(ctx, "ready")
+		c.publishStatusReport(ctx, "idle")
 		c.reportWhenSettled(ctx)
 		return nil
 	}
@@ -772,9 +772,11 @@ func (c *Component) safeFailure(err error) string {
 }
 
 // recordPoll records one poll's outcome: a failing poll is counted and shown
-// in last_error until a poll succeeds, and logged only on the transitions.
-func (c *Component) recordPoll(err error) {
+// in last_error until a poll succeeds, and logged only on the transitions. A
+// completed poll's skip counts replace the last ones (#954).
+func (c *Component) recordPoll(result *objectstore.Result, err error) {
 	if err == nil {
+		c.recordSkips(result)
 		c.pollFailures.Store(0)
 		c.pollError.Store(nil)
 		c.bucketUnreachable.Clear(c.logger, "object-store poll recovered",

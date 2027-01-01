@@ -45,7 +45,7 @@ type Handler struct {
 	version   string
 
 	pollInterval time.Duration
-	onPoll       func(error)
+	onPoll       func(*Result, error)
 
 	tracker *Tracker
 }
@@ -284,10 +284,10 @@ func (h *Handler) ingestObject(ctx context.Context, key, prefix, system string, 
 	return h.docs.IngestContentEntityStatesUnder(ctx, content, key, prefix, system, h.authority, now)
 }
 
-// OnPoll sets a callback Watch calls after each poll's pass with that pass's
-// error, nil when it completed. A pass ended by Watch's own context is not
-// reported. Call it before Watch.
-func (h *Handler) OnPoll(f func(error)) { h.onPoll = f }
+// OnPoll sets a callback Watch calls after each poll's pass with what the pass
+// returned: its result when it completed, else its error. A pass ended by
+// Watch's own context is not reported. Call it before Watch.
+func (h *Handler) OnPoll(f func(*Result, error)) { h.onPoll = f }
 
 // Watch re-lists the prefix on an interval and emits one event per object that
 // moved, closing the channel when ctx ends.
@@ -326,7 +326,7 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 				return
 			}
 			if h.onPoll != nil {
-				h.onPoll(err)
+				h.onPoll(result, err)
 			}
 			if err != nil {
 				// A failed pass concludes nothing. The next tick tries again,
