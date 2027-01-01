@@ -6,7 +6,7 @@ require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/bmatcuk/doublestar/v4 v4.10.0
-	github.com/c360studio/semengine v0.1.0-beta.2
+	github.com/c360studio/semengine v0.1.0-beta.3
 	github.com/c360studio/semvocab v0.2.2
 	github.com/containerd/errdefs v1.0.0
 	github.com/fsnotify/fsnotify v1.9.0
