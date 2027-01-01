@@ -17,6 +17,7 @@
     deriveReadinessCoverage,
     laggingIndexes,
   } from "$lib/state/readiness";
+  import { graphRoutes } from "$lib/contracts/entityRoute";
   import CapabilityCard from "./CapabilityCard.svelte";
   import SearchPanel from "./SearchPanel.svelte";
   import GraphPanel from "./GraphPanel.svelte";
@@ -44,6 +45,8 @@
     graphQuery?: GraphQuery;
     graphRendererFactory?: GraphRendererFactory;
   } = $props();
+
+  let graphPanel = $state<GraphPanel>();
 
   // D4: derived from ALL advertised readiness signals, not just the
   // backend's own `overall` field (which only gates on source + structural
@@ -359,7 +362,9 @@
     {#key capabilities.project.key}
       {#if capabilities.queries.graph_projection}
         <GraphPanel
+          bind:this={graphPanel}
           capability={capabilities.queries.graph_projection}
+          documents={capabilities.queries.doc_context}
           errorContract={capabilities.contracts.fusion_http_error}
           graphContract={capabilities.contracts.fusion_graph_projection}
           query={graphQuery}
@@ -372,6 +377,8 @@
         indexes={laggingIndexes(capabilities)}
         list={listTools}
         run={runTool}
+        routes={graphRoutes(capabilities)}
+        onOpen={(id) => void graphPanel?.openEntity(id)}
       />
     {/key}
   {/if}

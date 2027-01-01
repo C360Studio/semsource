@@ -2,7 +2,12 @@
   import type { Capability } from "$lib/contracts/capabilities";
   import { answerCaveats } from "$lib/contracts/caveats";
   import { queryGraph, type GraphQuery } from "$lib/api/graph";
-  import { FusionSearchError, isSameOriginRelativeHref } from "$lib/api/search";
+  import { FusionSearchError } from "$lib/api/search";
+  import {
+    graphRoute,
+    routeAdvertised,
+    routeUsable,
+  } from "$lib/contracts/entityRoute";
   import {
     buildGraph,
     emptyGraph,
@@ -18,12 +23,15 @@
 
   let {
     capability,
+    documents,
     errorContract,
     graphContract,
     query = defaultQuery,
     rendererFactory,
   }: {
     capability: Capability | undefined;
+    /** Draws a document or configuration entity, given its full ID. */
+    documents?: Capability;
     errorContract: string | undefined;
     graphContract: string | undefined;
     query?: GraphQuery;
@@ -53,14 +61,31 @@
   let erroredQuery = $state<string | null>(null);
   let controller: AbortController | null = null;
   let generation = 0;
-  const advertisedRouteValid = $derived(
-    capability?.method === "POST" && isSameOriginRelativeHref(capability.href),
-  );
-  const usable = $derived(
-    capability?.availability === "ready" &&
+  let queryInput = $state<HTMLInputElement>();
+  const advertisedRouteValid = $derived(routeAdvertised(capability));
+  const usable = $derived(canQuery(input.trim()));
+
+  // Chosen for each query, so it is not part of what resets the panel: opening
+  // a document must not clear the graph shown before its reply.
+  function routeFor(graphQuery: string): Capability | undefined {
+    return graphRoute(graphQuery) === "doc_context" ? documents : capability;
+  }
+
+  function canQuery(graphQuery: string): boolean {
+    return (
       graphContract === "1" &&
-      advertisedRouteValid,
-  );
+      advertisedRouteValid &&
+      routeUsable(routeFor(graphQuery))
+    );
+  }
+
+  /** Shows the graph of one entity, by its full ID. */
+  export async function openEntity(id: string): Promise<void> {
+    input = id;
+    queryInput?.focus();
+    await runQuery(id);
+  }
+
   // Availability is left out: a lagging index must not discard the graph.
   const resetKey = $derived(
     JSON.stringify([
@@ -108,14 +133,15 @@
     erroredQuery = null;
     queryNotice = null;
     noticeCaveats = [];
-    if (!graphQuery || !usable || !capability?.href) return;
+    const href = routeFor(graphQuery)?.href;
+    if (!graphQuery || !canQuery(graphQuery) || !href) return;
     const request = new AbortController();
     controller = request;
     const current = ++generation;
     loading = true;
     try {
       const response = await query(
-        capability.href,
+        href,
         graphQuery,
         errorContract,
         request.signal,
@@ -228,6 +254,7 @@
         <input
           id="graph-query"
           type="search"
+          bind:this={queryInput}
           bind:value={input}
           placeholder="Investigate a symbol or source concept"
           autocomplete="off"
@@ -257,7 +284,7 @@
           {#if error.code}<p>Error code: {error.code}</p>{/if}
           {#if error.retryable}<button
               type="button"
-              disabled={!usable}
+              disabled={erroredQuery === null || !canQuery(erroredQuery)}
               onclick={() => void retryErrored()}>{retryLabel}</button
             >{/if}
         </div>{/if}

@@ -1,5 +1,6 @@
 // Raw answers of the real MCP endpoint. processor/mcp-gateway's
 // TestWorkbenchExchangesMatchTheEndpoint fails when the endpoint answers otherwise.
+import type { FullIds } from "$lib/contracts/entityRoute";
 import recorded from "./mcp-exchanges.json";
 
 export type ExchangeName = keyof typeof recorded;
@@ -18,6 +19,12 @@ export function exchange(name: ExchangeName): Response {
 function result(name: ExchangeName): Record<string, unknown> {
   const data = recorded[name].body.split("data: ")[1];
   return (JSON.parse(data) as { result: Record<string, unknown> }).result;
+}
+
+/** The full IDs a recorded tool result carries beside its text. */
+export function replyFullIds(name: ExchangeName): FullIds | undefined {
+  const meta = result(name)._meta as Record<string, FullIds> | undefined;
+  return meta?.["semsource/full_ids"];
 }
 
 /** The text an agent reads in a recorded tool reply. */

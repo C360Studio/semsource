@@ -1,7 +1,11 @@
 import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { parseFusionResponse } from "$lib/contracts/fusion";
+import type { GraphQuery } from "$lib/api/graph";
+import {
+  parseFusionResponse,
+  type FusionResponse,
+} from "$lib/contracts/fusion";
 import { FusionSearchError } from "$lib/api/search";
 import type {
   GraphRendererFactory,
@@ -883,5 +887,105 @@ describe("GraphPanel", () => {
     );
     expect(status).not.toHaveTextContent(/index is ready/i);
     expect(screen.getByRole("note")).toHaveTextContent("1 read error");
+  });
+
+  const passage = "acme.p.repo.web.chunk.guide_2emd_230000";
+  const symbol = "acme.p.repo.golang.function.main-go-Start";
+  const documents = {
+    availability: "partial" as const,
+    method: "POST",
+    href: "/doc-context/context",
+  };
+  const one = (handle: string) =>
+    parseFusionResponse({
+      contract_version: "2",
+      provenance: "deterministic",
+      nodes: [{ name: `Name of ${handle}`, handle }],
+      graph: { nodes: [{ handle }], truncated: false },
+      truncated: false,
+    });
+  const panel = (query: GraphQuery, props: Record<string, unknown> = {}) =>
+    render(GraphPanel, {
+      capability: ready,
+      documents,
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory([]),
+      ...props,
+    });
+
+  // spec: source-workbench / A result opens in the graph view
+  it.each([
+    [symbol, "/code-context/context"],
+    [passage, "/doc-context/context"],
+  ])(
+    "opens %s through %s, selects it and takes the focus",
+    async (id, href) => {
+      const query = vi.fn<GraphQuery>().mockResolvedValue(one(id));
+      const view = panel(query);
+      await view.component.openEntity(id);
+      expect(query).toHaveBeenCalledExactlyOnceWith(
+        href,
+        id,
+        "1",
+        expect.any(AbortSignal),
+      );
+      const input = screen.getByRole("searchbox", { name: /graph query/i });
+      expect(input).toHaveValue(id);
+      expect(input).toHaveFocus();
+      expect(
+        screen.getByRole("button", { name: new RegExp(`Name of ${id}`) }),
+      ).toHaveAttribute("aria-pressed", "true");
+    },
+  );
+
+  // spec: source-workbench / A result opens in the graph view
+  it("keeps the shown graph until a document's reply brings another", async () => {
+    let answer!: (response: FusionResponse) => void;
+    const query = vi
+      .fn<GraphQuery>()
+      .mockResolvedValueOnce(one(symbol))
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const view = panel(query);
+    await view.component.openEntity(symbol);
+    const opening = view.component.openEntity(passage);
+    const shown = (id: string) =>
+      screen.queryByRole("button", { name: new RegExp(`Name of ${id}`) });
+    await screen.findByRole("status");
+    expect(shown(symbol)).toBeInTheDocument();
+    answer(one(passage));
+    await opening;
+    await vi.waitFor(() => expect(shown(passage)).toBeInTheDocument());
+    expect(shown(symbol)).not.toBeInTheDocument();
+  });
+
+  // spec: source-workbench / A result opens in the graph view
+  it("retries a failed document through the document route", async () => {
+    const query = vi
+      .fn<GraphQuery>()
+      .mockRejectedValueOnce(new FusionSearchError("Try later", "busy", true))
+      .mockResolvedValueOnce(one(passage));
+    const view = panel(query);
+    await view.component.openEntity(passage);
+    await userEvent.click(
+      await screen.findByRole("button", { name: /retry graph query/i }),
+    );
+    expect(query.mock.calls.map(([href]) => href)).toEqual([
+      "/doc-context/context",
+      "/doc-context/context",
+    ]);
+  });
+
+  // spec: source-workbench / A result opens in the graph view
+  it("gates each query by its own route", async () => {
+    const query = vi.fn<GraphQuery>().mockResolvedValue(one(passage));
+    const view = panel(query, {
+      capability: { ...ready, availability: "not_ready" },
+    });
+    await view.component.openEntity(symbol);
+    expect(query).not.toHaveBeenCalled();
+    await view.component.openEntity(passage);
+    expect(query).toHaveBeenCalledOnce();
   });
 });

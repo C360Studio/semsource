@@ -14,6 +14,11 @@
   import type { Capability } from "$lib/contracts/capabilities";
   import { replyCaveats } from "$lib/contracts/caveats";
   import { toolArguments, toolFields } from "$lib/contracts/toolForm";
+  import {
+    routesInReply,
+    type GraphRoute,
+    type GraphRoutes,
+  } from "$lib/contracts/entityRoute";
   import type { LaggingIndex } from "$lib/state/readiness";
   import AnswerCaveats from "./AnswerCaveats.svelte";
   import ReplyValue from "./ReplyValue.svelte";
@@ -28,12 +33,22 @@
     indexes = [],
     list = defaultList,
     run = defaultRun,
+    routes = {},
+    onOpen = () => undefined,
   }: {
     capability: Capability | undefined;
     indexes?: LaggingIndex[];
     list?: ListTools;
     run?: RunTool;
+    /** The graph routes a result can open through. */
+    routes?: GraphRoutes;
+    onOpen?: (id: string) => void;
   } = $props();
+
+  const OPENS: Record<GraphRoute, string> = {
+    graph_projection: "Code results",
+    doc_context: "Document and configuration results",
+  };
 
   interface Problem {
     message: string;
@@ -78,6 +93,21 @@
     form.fields.every(
       ({ name, required }) => !required || (values[name] ?? "").trim() !== "",
     ),
+  );
+  // Said once: a reply can hold thousands of results.
+  const waiting = $derived(
+    answer
+      ? [...routesInReply(answer.json, answer.fullIds ?? {})].flatMap(
+          (route) => {
+            const reason = routes[route]?.waiting;
+            return reason === undefined
+              ? []
+              : [
+                  `${OPENS[route]} cannot be opened in the graph yet: ${reason}`,
+                ];
+          },
+        )
+      : [],
   );
   // Availability is left out: a check must not discard a reply.
   const routeKey = $derived(
@@ -351,6 +381,7 @@
             title="Limits of this answer"
             caveats={replyCaveats(answer.json)}
           />
+          {#each waiting as line (line)}<p class="idle">{line}</p>{/each}
         {:else}
           <p class="idle">
             Run a tool to see the reply an agent gets to the same call.
@@ -365,7 +396,10 @@
           {#if answer.json === undefined}
             <p class="plain">{answer.text}</p>
           {:else}
-            <ReplyValue value={answer.json} />
+            <ReplyValue
+              value={answer.json}
+              opener={{ fullIds: answer.fullIds ?? {}, routes, open: onOpen }}
+            />
             <details>
               <summary>Exact reply text</summary>
               <pre data-testid="exact-reply">{answer.text}</pre>

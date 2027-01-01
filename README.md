@@ -295,11 +295,14 @@ The workbench's search panel runs the six read tools an agent has (`code_search`
 `/mcp-gateway/mcp`, and shows the whole reply and its exact text, so any MCP client gets the same answer. A tool can be run
 while an index is still catching up; the panel names the index, as an agent would get that reply too. The panel cannot
 add or remove sources. The capability document advertises the endpoint as `queries.agent_tools`.
+"Open in graph" beside a code, document or configuration result shows that one entity in the graph view; commits, media,
+folders and repositories have no graph to open. A dependency's graph shows its own facts, not who requires it.
 
 The release candidate adopts the governed projection shipped for
 [SemStreams #533](https://github.com/C360Studio/semstreams/issues/533) in
 [`v1.0.0-beta.153`](https://github.com/C360Studio/semstreams/releases/tag/v1.0.0-beta.153). The
-workbench calls the existing `POST /code-context/context` route with `want: ["graph"]`; there is no
+workbench calls the existing `POST /code-context/context` route with `want: ["graph"]`, or
+`POST /doc-context/context` for a document or configuration entity opened from a result; there is no
 separate projection endpoint and GraphQL is not part of this slice. Returned handles remain opaque,
 and missing node details are shown as unresolved only when an explicit edge names that endpoint.
 Each new graph replaces the one on screen; a truncated graph says that some facts, relationships or

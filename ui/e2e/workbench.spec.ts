@@ -54,7 +54,9 @@ async function routeAgentTools(
       params: ToolCall;
     };
     if (message.method === "tools/call") {
-      seen.calls.push(message.params);
+      const { name, arguments: args, ...rest } = message.params;
+      expect(rest).toEqual({ _meta: { "semsource/full_ids": true } });
+      seen.calls.push({ name, arguments: args });
       await answer(route, message.params);
       return;
     }
@@ -1270,7 +1272,7 @@ test("@a11y an argument the server refuses shows the error an agent gets", async
 
 // spec: source-workbench / A tool reply is shown whole
 test("a comparison at the server's limits stays usable", async ({ page }) => {
-  await routeWorkbenchBootstrap(page);
+  await routeWorkbenchBootstrap(page, graphCapabilities());
   // The most the server sends: 2,000 changes and 512 KiB of bodies.
   const body = `func F() {\n${"x".repeat(244)}\n}`.padEnd(262, " ");
   const changes = Array.from({ length: 2000 }, (_, i) => ({
@@ -1297,6 +1299,9 @@ test("a comparison at the server's limits stays usable", async ({ page }) => {
   await expect(
     toolReply(page).getByText("Symbol1999", { exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Open in graph/ }).last(),
+  ).toBeEnabled();
   await page.getByLabel("Tool", { exact: true }).selectOption("code_search");
   await expect(toolQuery(page)).toBeVisible();
 });
@@ -1316,4 +1321,115 @@ test("an older backend without the agent tools sends no tool call", async ({
     page.getByRole("region", { name: "Search with the agent tools" }),
   ).toContainText("Not advertised");
   expect(tools).toEqual({ calls: [], others: [] });
+});
+
+for (const { tool, args, label, href, id } of [
+  {
+    tool: "code_search",
+    args: { query: "start" },
+    label: "golang.function.main-go-Stop in github-com-acme-svc",
+    href: "/code-context/context",
+    id: "acme.semsource-1a2b3c.github-com-acme-svc.golang.function.main-go-Stop",
+  },
+  {
+    tool: "doc_context",
+    args: { query: "setup" },
+    label: "docs/guide.md#12 in github-com-acme-svc",
+    href: "/doc-context/context",
+    id: "acme.semsource-1a2b3c.github-com-acme-svc.web.chunk.docs_2fguide_2emd_230012",
+  },
+  {
+    tool: "graph_search",
+    args: { query: "sensor" },
+    label:
+      "c360.semsource-b428c2.workspace.java.file.sensorhub-core-src-main-java-org-sensorhub-api-sensor-ISensorDriver-java",
+    href: "/code-context/context",
+    id: "c360.semsource-b428c2.workspace.java.file.sensorhub-core-src-main-java-org-sensorhub-api-sensor-ISensorDriver-java",
+  },
+  {
+    tool: "code_changes",
+    args: { project: "svc", from: "1.0.0", to: "1.1.0" },
+    label: "acme.semsource-1a2b3c.svc-1-1-0.golang.function.main-go-Start",
+    href: "/code-context/context",
+    id: "acme.semsource-1a2b3c.svc-1-1-0.golang.function.main-go-Start",
+  },
+] as const) {
+  // spec: source-workbench / A result opens in the graph view
+  test(`@a11y opens a ${tool} result in the graph view by keyboard`, async ({
+    page,
+  }) => {
+    const document = graphCapabilities();
+    Object.assign(document.queries, {
+      doc_context: {
+        availability: "partial",
+        method: "POST",
+        href: "/doc-context/context",
+        reason: {
+          code: "word_search_off",
+          message: "Word search is off",
+          retryable: false,
+        },
+      },
+    });
+    await routeWorkbenchBootstrap(page, document);
+    const asked: unknown[] = [];
+    await page.route("**/*-context/context", (route) => {
+      const { query } = route.request().postDataJSON() as { query: string };
+      asked.push([new URL(route.request().url()).pathname, query]);
+      return route.fulfill({
+        json: {
+          contract_version: "2",
+          provenance: "deterministic",
+          nodes: [{ name: "Opened entity", handle: query }],
+          graph: { nodes: [{ handle: query }], edges: [], truncated: false },
+          truncated: false,
+        },
+      });
+    });
+    await page.goto("/");
+    await page.getByLabel("Tool", { exact: true }).selectOption(tool);
+    for (const [name, value] of Object.entries(args))
+      await page.locator(`#argument-${name}`).fill(value);
+    await page.getByRole("button", { name: "Run tool" }).click();
+    const open = page.getByRole("button", {
+      name: `Open in graph: ${label}`,
+      exact: true,
+    });
+    await open.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(page.getByLabel("Graph query")).toBeFocused();
+    await expect(page.getByLabel("Graph query")).toHaveValue(id);
+    await expect(
+      page
+        .getByRole("list", { name: "Graph entities" })
+        .getByRole("button", { name: /^Opened entity/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(asked).toEqual([[href, id]]);
+    await expect(toolReply(page)).toBeVisible();
+    const overflow = await horizontalOverflowReport(page);
+    expect(
+      overflow.documentWidth,
+      `horizontal overflow: ${JSON.stringify(overflow)}`,
+    ).toBeLessThanOrEqual(overflow.viewportWidth);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  });
+}
+
+// spec: source-workbench / A result opens in the graph view
+test("a code result waits for the graph route and says why", async ({
+  page,
+}) => {
+  await routeWorkbenchBootstrap(page, laggingCapabilities());
+  await page.goto("/");
+  await toolQuery(page).fill("start");
+  await page.getByRole("button", { name: "Run tool" }).click();
+  await expect(
+    page.getByText(
+      "Code results cannot be opened in the graph yet: graph_projection is catching up",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Open in graph/ }).first(),
+  ).toBeDisabled();
 });
