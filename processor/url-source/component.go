@@ -491,7 +491,6 @@ func (c *Component) currentPhase() string {
 	return "ingesting"
 }
 
-// publishStatusReport sends a status report to the manifest component via NATS core.
 // watchFailed is the status code of pages that cannot be fetched, the producer
 // side of source-manifest's WatchFailed.
 const watchFailed = "WATCH_FAILED"
@@ -605,6 +604,7 @@ func (c *Component) reportWhenSettled(ctx context.Context) {
 	})
 }
 
+// publishStatusReport sends a status report to the manifest component via NATS core.
 func (c *Component) publishStatusReport(ctx context.Context, phase string) {
 	// Publishing a phase IS the transition, so the reporter's sampled phase can
 	// never diverge from the last one published.

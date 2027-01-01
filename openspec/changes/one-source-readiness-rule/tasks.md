@@ -7,7 +7,7 @@
 ## 1. URL source, before the count is dropped
 
 - [x] 1.1 Premise `processor/url-source/component.go:259-269`, `handler/url/handler.go:138-174`. Tests drive the real
-  fetch and poll loop against a local server: one page failing and recovering, several pages with one failing, all
+  seed pass and poll loop over a gated HTTP transport: one page failing and recovering, several pages with one failing, all
   failing, `304`, and a stop. They fail on main.
 - [x] 1.2 The handler reports each fetch's outcome; the component derives `last_error` and the count from it.
 - [x] 1.3 A test with user info, a signed query and a redirect finds no secret in the serialized status report.
