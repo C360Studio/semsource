@@ -26,7 +26,8 @@ out after about 10 s. The index read it again 30 s after its start and was then 
 `embedding.ready: false`; afterwards the answers were the same `Run` handle and body, and 40 document rows with eight
 leftovers.
 
-**It is not new in SemEngine beta.3, and our own start sets it off.** First starts on one beta.20 store, restored before
+**It is not new in SemEngine beta.3, and our own start sets it off. beta.21 has it; `main` fixed it afterwards
+([below](#fixed-after-beta21-969)).** First starts on one beta.20 store, restored before
 each, builds alternating, 2027-01-01 (the logs are kept on the mini, not here):
 
 | Build | Starts with a read timeout | Word index ready |
@@ -45,6 +46,34 @@ These counts are too small to say whether the rate differs between beta.2 and be
   as beta.20 does. This test has the same documents in two sources, so each passage is written twice.
 - *Why 35 s.* The word index allows 10 s for a read, then leaves that store alone until its next 30 s pass
   (SemEngine `graph/entitytext/body.go:17`, `processor/graph-lexical/bodies.go:13`).
+
+## Fixed after beta.21 (#969)
+
+A start now reads each document or code body first, and writes it only when the same bytes do not come back. Measured on
+2027-01-01 on the same mini at Tier 0, one NATS container per start, each start on a fresh copy of the store, builds
+alternating: `main` at `0503863e` against the fix at `cf41ec5c`.
+
+| Kept store | `main`: starts with a read timeout | Fix | Word index ready without, with a timeout |
+| --- | --- | --- | --- |
+| beta.20 store, filled for this run | 0 of 8 | 0 of 8 | 5 to 6 s, none seen |
+| beta.20 store of the runs above | 4 of 8 | 0 of 8 | 5 s, 35 s |
+| The same store after one start of the fix | 0 of 2 | 0 of 2 | 5 s, none seen |
+| Go code only, 2,014 bodies, filled by `main` | 1 of 6 | 0 of 6 | 10 s, 35 s |
+
+- *No unchanged body is written.* On the last two stores, whose bodies were all current, a start of the fix added nothing
+  to the body store's stream; a start of `main` added 1,688 messages and about 3,610. On the beta.20 stores the fix still
+  writes the passages that beta.20 cut differently, 392 to 504 messages.
+- *Code bodies caused the wait too.* Two of the five timeouts on `main` were reads of a code body.
+- *No slower.* On the kept stores every start of the fix was ready as fast as `main` without a timeout. Cold starts on
+  899 Go files (10,298 code bodies), four of each: sources done in 14.2 to 14.5 s against 14.0 to 14.2 s, word index ready in
+  40.7 to 40.8 s on both.
+
+The first row shows that the timeout depends on the store or on chance, so 0 of 8 alone proves little; that no write is
+made is the stronger evidence.
+
+**Left out of the table:** 12 starts on a store copied while its structural index was still being built (1,207 of 11,284
+revisions after 300 s). NATS dropped SemSource's connection as a slow consumer and it exited with code 1 in 6 of 6
+starts of `main` and 3 of 6 of the fix. The fix wrote no body in any of its six.
 
 ## Inputs
 
