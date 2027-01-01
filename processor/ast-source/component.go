@@ -9,6 +9,7 @@ import (
 	"github.com/c360studio/semsource/internal/sourceauthority"
 	"github.com/c360studio/semsource/internal/workerjoin"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -221,6 +222,10 @@ type Component struct {
 	entitiesIndexed atomic.Int64
 	parseFailures   atomic.Int64
 	errors          atomic.Int64
+
+	// reindexError is the latest failure of the last completed periodic
+	// reindex, nil when none of its folders failed (#452).
+	reindexError atomic.Pointer[seedsup.Error]
 
 	// boundariesSkipped counts nested git working trees (submodules, foreign
 	// repos) the walk refused to enter. Non-zero is informational, not an
@@ -872,23 +877,59 @@ func (c *Component) startPeriodicIndex(ctx context.Context) context.CancelFunc {
 	return cancel
 }
 
+// watchFailed is the status code of a folder that cannot be reindexed, the
+// producer side of source-manifest's WatchFailed.
+const watchFailed = "WATCH_FAILED"
+
+// reindexFailure describes a failed reindex of a configured folder for the
+// status surface: the path as configured and a fixed cause. The raw error,
+// which names paths inside the folder, goes to the log only.
+func reindexFailure(configured string, err error) *seedsup.Error {
+	cause := "it could not be read"
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		cause = "it, or something in it, does not exist any more"
+	case errors.Is(err, fs.ErrPermission):
+		cause = "permission denied while reading it"
+	}
+	return &seedsup.Error{
+		Code:      watchFailed,
+		Message:   fmt.Sprintf("code folder %s cannot be reindexed: %s", configured, cause),
+		Timestamp: time.Now().UTC(),
+	}
+}
+
+// lastError reports a folder that cannot be reindexed, otherwise the seed's
+// error.
+func (c *Component) lastError() *seedsup.Error {
+	if err := c.reindexError.Load(); err != nil {
+		return err
+	}
+	return c.seed.LastError()
+}
+
 // performFullIndex performs a full reindex of all watched paths.
 // Files whose content hash hasn't changed since the last index are skipped.
+// A folder that fails shows in last_error until a pass in which none fails.
 func (c *Component) performFullIndex(ctx context.Context) {
 	c.logger.Debug("Starting periodic reindex")
 
 	totalFiles := 0
 	published := 0
+	var failure *seedsup.Error
 	for _, pw := range c.watchers {
 		scanned, pub, err := c.reindexPath(ctx, pw)
-		if err != nil && ctx.Err() != nil {
-			return // stopped mid-sweep: a shutdown, not a failed reindex
+		if ctx.Err() != nil {
+			// Stopped mid-sweep: a shutdown, neither a failed reindex nor a
+			// clean one. A stop during the last file's publish returns no error.
+			return
 		}
 		if err != nil {
 			c.logger.Error("Periodic reindex failed",
 				"path", pw.root,
 				"error", err)
 			c.incrementErrors()
+			failure = reindexFailure(pw.config.Path, err)
 			continue
 		}
 		totalFiles += scanned
@@ -916,6 +957,8 @@ func (c *Component) performFullIndex(ctx context.Context) {
 			})
 		}
 	}
+
+	c.reindexError.Store(failure)
 
 	c.logger.Debug("Periodic reindex complete",
 		"files_scanned", totalFiles,
@@ -1560,7 +1603,7 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		// failures, and no errors while being functionally stalled. Surfacing the
 		// condition is what separates "slow" from "stalled" without reading logs.
 		Backpressure: c.publisher.InBackpressure(),
-		LastError:    c.seed.LastError(),
+		LastError:    c.lastError(),
 		Timestamp:    time.Now(),
 	}
 }

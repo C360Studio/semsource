@@ -120,6 +120,37 @@ describe("WorkbenchShell", () => {
     ).toBeInTheDocument();
   });
 
+  // spec: ingestion-readiness / Every surface judges sources by the aggregate phase
+  it("shows why a ready source is flagged", () => {
+    render(WorkbenchShell, {
+      capabilities: {
+        ...capabilities,
+        readiness: {
+          ...capabilities.readiness,
+          source: {
+            ...capabilities.readiness.source,
+            reason: {
+              code: "source_errors_present",
+              message: "One or more sources reported errors",
+              retryable: true,
+            },
+          },
+        },
+      },
+      inventory,
+      projectSummary,
+      loading: false,
+      error: null,
+      onRetry: vi.fn(),
+    });
+    const card = screen
+      .getByText("One or more sources reported errors")
+      .closest("article");
+    expect(card).toHaveTextContent("Sources");
+    expect(card).toHaveTextContent("Ready");
+    expect(screen.getByText("/workspace")).toBeInTheDocument();
+  });
+
   it("shows unsupported graph and future actions without probing them", () => {
     render(WorkbenchShell, {
       capabilities,

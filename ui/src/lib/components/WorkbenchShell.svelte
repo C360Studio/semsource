@@ -206,6 +206,9 @@
               >{capabilities.readiness.source.source_count} configured sources</small
             >
           {/if}
+          {#if capabilities.readiness.source.reason}
+            <small>{capabilities.readiness.source.reason.message}</small>
+          {/if}
           {#if capabilities.readiness.source.timestamp}
             <small
               >Status snapshot {capabilities.readiness.source.timestamp}</small
