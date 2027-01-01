@@ -121,6 +121,10 @@ status entry counts them in `error_count` and names the cause in `last_error`
 (`WATCH_FAILED`), and the log carries one warning. The next poll that succeeds
 clears both and logs the recovery.
 
+`objects_skipped` in the same entry counts, by reason, the objects the last
+completed listing found but did not ingest (such as an unsupported format, or an
+empty or unreadable object). One that a later poll can read leaves the count.
+
 ## CLI Reference
 
 ```

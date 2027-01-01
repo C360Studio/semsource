@@ -36,16 +36,15 @@
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
   let generation = 0;
 
-  const usable = $derived(
-    capability?.availability === "ready" &&
-      capability.method === "POST" &&
-      isSameOriginRelativeHref(capability.href),
-  );
   const advertisedRouteValid = $derived(
     capability?.method === "POST" && isSameOriginRelativeHref(capability.href),
   );
+  const usable = $derived(
+    capability?.availability === "ready" && advertisedRouteValid,
+  );
+  // Availability is left out: a lagging index must not discard the results.
   const capabilityKey = $derived(
-    `${JSON.stringify(capability ?? null)}:${errorContract ?? ""}`,
+    JSON.stringify([capability?.method, capability?.href, errorContract]),
   );
 
   function stopElapsedTimer(): void {
@@ -186,11 +185,6 @@
         origin.
       </p>
     </div>
-  {:else if capability.availability === "not_ready"}
-    <div class="truth-state" data-state="not_ready">
-      <strong>Not ready</strong>
-      <p>{capability.reason?.message ?? "Code search is not ready."}</p>
-    </div>
   {:else}
     <form
       onsubmit={(event) => {
@@ -208,11 +202,22 @@
           placeholder="Where is retry logic handled?"
           autocomplete="off"
         />
-        <button type="submit">Search</button>
+        <button type="submit" disabled={!usable}>Search</button>
       </div>
     </form>
+    {#if capability.availability === "not_ready"}
+      <div class="truth-state" data-state="not_ready">
+        <strong>Not ready</strong>
+        <p>{capability.reason?.message ?? "Code search is not ready."}</p>
+      </div>
+    {/if}
 
     <div class="search-state" aria-live="polite">
+      {#if response}
+        <p class="result-note">
+          Query results. Readiness checks do not refresh these results.
+        </p>
+      {/if}
       {#if loading}
         <div class="active-search">
           <p class="idle" role="status">
@@ -228,19 +233,20 @@
           {#if error.code}<p>Error code: {error.code}</p>{/if}
           {#if error.retryable}<button
               type="button"
+              disabled={!usable}
               onclick={() => void submit()}>Retry search</button
             >{/if}
         </div>
       {:else if response && response.deferred}
         <div class="truth-state" data-state="not_ready">
           <strong
-            >Index is {response.defer_reason
-              ? response.defer_reason.replaceAll("_", " ")
-              : "deferred"}</strong
+            >Last search was deferred{response.defer_reason
+              ? `: ${response.defer_reason.replaceAll("_", " ")}`
+              : ""}</strong
           >
           <p>
-            Code search has not reported a ready index, so this response is not
-            treated as empty.
+            Code search had not reported a ready index when it answered, so this
+            response is not treated as empty.
           </p>
         </div>
       {:else if response}
@@ -409,7 +415,7 @@
   }
 
   button:disabled {
-    cursor: wait;
+    cursor: not-allowed;
     opacity: 0.7;
   }
 
@@ -425,6 +431,11 @@
 
   .active-search .idle {
     flex: 1;
+  }
+
+  .result-note {
+    color: var(--muted);
+    font-size: 0.85rem;
   }
 
   .truth-state,
