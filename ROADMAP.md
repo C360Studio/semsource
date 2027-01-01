@@ -391,7 +391,7 @@ measurement is finished)
 - On a start with a kept store, `embedding.ready` can come about 30 seconds late. SemSource
   stores every document passage again at each start, and a read by the word index that
   overlaps such a write waits 10 seconds and is repeated later. The status says not
-  ready until then. It is not new in SemEngine beta.3.
+  ready until then. It is not new in SemEngine beta.3. Fixed on `main` after this tag (#969).
   [Record](docs/testing/beta21-kept-store/README.md#a-slow-first-start).
 - A Gradle file saved half-finished, with a block, comment or quote left open, can
   mark live dependencies removed until the next good save.
