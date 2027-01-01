@@ -205,6 +205,21 @@ and the bundled NATS server stay at 1.27.5 and 2.15.4.
   - *S3:* two sources on one bucket whose prefixes differ only in a trailing slash,
     `docs` and `docs/`. Keep one. `semsource add` does not check this pair;
     `validate` and `run` do.
+- **Monitors that read `error_count` or `healthy` may need a change** (#452).
+  Capabilities and health now follow the `phase` in `/source-manifest/status`, so
+  one file that does not parse no longer marks the service degraded until restart
+  or hides the workbench's source list.
+  - *`healthy` stays true while a seeded source's polls fail.* The failure is in
+    that source's `last_error`, health's `Sources` row and the reason in
+    capabilities.
+  - *A `url` source's `error_count` now goes down as well as up.* It includes the
+    pages that cannot be fetched now, and a page leaves it on recovery. Before, a
+    page that failed at startup counted until restart, and later failed polls did
+    not count. Publish errors and lost entities still count until restart.
+  - *`last_error` (`WATCH_FAILED`) has two new causes:* none of a `url` source's
+    pages can be fetched, or a code folder cannot be reindexed, for example because
+    it was moved. Both clear on recovery. One dead page among working ones is only
+    counted.
 - **Move to it with a clean reseed.** Document passages are divided at 2,000 bytes
   again (#847, below), so many documents have fewer of them than beta.20 stored.
 
@@ -2101,7 +2116,9 @@ The list below is the shape up to the latest public tag, beta.21:
    `config.project` for a script. #462: `WATCH_FAILED` for `s3`; `error_count` holds
    the poll failures since the last good poll. #957: an unwatched `s3` source reports
    `idle`, not `ready`. #954: `objects_skipped` per source in status. #475: the
-   workbench polls every 30 s when ready, 10 s otherwise. #470: version and commit come from
+   workbench polls every 30 s when ready, 10 s otherwise. #452: capabilities and
+   `healthy` follow the aggregate phase; `last_error` only flags; `source_inventory`
+   is always ready. #470: version and commit come from
    Go's own VCS stamp; the ldflags variable and the Docker `VERSION` argument are
    gone. Open: #803, #838, #844, #952, #639.
 2. `v1.0.0-beta.20` is the eleventh SemEngine release — **clean reseed, not in
