@@ -101,8 +101,8 @@ and embeds only the start of a longer text. The doc source divides prose at 2,00
 passages run past the window: 113 of 2,389 in this repository, 216 of 4,147 in SemEngine alpha.18's docs
 ([record](../../scripts/scorecard/results/SUMMARY-ab787-passage-target.md), #787), and 599 of 8,534 (7.0%) in the sem\*
 scorecard corpus, where the model never reads 3.3% of the tokens. The end of such a passage can be missed by semantic
-search, not by Tier 0 word search. Long Markdown tables are not divided until 3,500 bytes (#840, closed as not planned). Dividing at 1,500 bytes leaves 1% to 2% past the window,
-but it lost two answers at Tier 0 on the sem\* corpus and gained none
+search, not by Tier 0 word search. Long Markdown tables are not divided until 3,500 bytes (#840, closed as not planned).
+Dividing at 1,500 bytes leaves 1% to 2% past the window, but it lost two answers at Tier 0 on the sem\* corpus and gained none
 ([record](../../scripts/scorecard/results/SUMMARY-847-doc-splitter-tier0.md), #847).
 
 ### Enabling Tier 1
@@ -275,8 +275,8 @@ GraphRAG, `query_classification`, or `answer_synthesis`. An agent gets ranked, c
 does its own reasoning (ADR-0004) — which is why the MVP needs no generative model at all.
 
 The one *graph-query* tool, `graph_search`, reaches the substrate's query surface
-directly. It is not gated on clustering: `graph.query.searchGraph` always starts with a word search over `graph-lexical`, then reads the
-community groups that hold the matches when clustering has built them. So `graph_search` needs the
+directly. It is not gated on clustering: `graph.query.searchGraph` always starts with a word search over
+`graph-lexical`, then reads the community groups that hold the matches when clustering has built them. So `graph_search` needs the
 word index: under the structural composition (`graph.lexical_search: false`) there is no
 `graph-lexical` to search and the call fails rather than returning entity hits. Where it runs,
 `graph_search` discloses the rung it reached in a `retrieval` block:

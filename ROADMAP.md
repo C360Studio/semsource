@@ -159,15 +159,21 @@ do nothing, no reseed is needed, and HTTP and NATS replies are unchanged. In
 
 ## Current Release-Candidate Shape
 
-- **Graph-first ingestion** of code (Go, TypeScript/JavaScript, Java, Python,
-  Svelte), Markdown/docs, config files, git/repo metadata, URLs, and media
-  metadata by reference.
+- **Graph-first ingestion** of code (Go, TypeScript/JavaScript, Svelte, Java,
+  Python, Rust, C and C++), documents (Markdown, AsciiDoc, plain text), config
+  files (`go.mod`, `package.json`, `pom.xml`, Gradle scripts, Dockerfile), git
+  metadata, URLs, documents in S3 buckets, and media metadata by reference.
+- **Call edges** for every code language but C++. Go packages are type-checked
+  at ingest. Calls link across indexed repositories for Go and Java.
 - **Governed SemEngine publishing** with deterministic 6-part entity IDs,
   source provenance, indexing intent, ownership bootstrap, and semantic envelopes
   on graph writes.
-- **Agent-ready query surfaces**: MCP source tools, HTTP/NATS source manifest
-  status, GraphQL through the UI profile, and deterministic fusion tools
-  (`code_context`, `code_search`, `code_impact`, `doc_context`, `code_changes`).
+- **Agent-ready query surfaces**: nine MCP tools (`code_context`,
+  `code_search`, `code_impact`, `doc_context`, `code_changes`, `graph_search`,
+  `source_status`, `add_source`, `remove_source`), the same fused answers and
+  status over HTTP and NATS, and GraphQL.
+- **Two search tiers**: word search with no external service (Tier 0, the
+  default), and embeddings merged with it (Tier 1, opt-in).
 - **An executable onboarding quickstart**: the documented zero-to-first-query
   path ([docs/QUICKSTART.md](docs/QUICKSTART.md)) is extracted and run
   verbatim by CI against public fixtures — single-repo and multi-repo with
@@ -176,70 +182,76 @@ do nothing, no reseed is needed, and HTTP and NATS replies are unchanged. In
 - **Passage-level document retrieval**: documents are ingested as a navigational
   parent entity plus one entity per structural passage, each with its own
   verbatim body. A question about one paragraph matches that paragraph instead of
-  an averaged whole file, and no document text is silently dropped for sitting
-  past the substrate's embedding truncation limit.
+  an averaged whole file. At Tier 1 the end of a long passage can run past the
+  embedding model's window
+  ([how many](configs/tiers/README.md#tier-1-status)); word search reads all of it.
 - **Domain-scoped retrieval and ontology-aware ranking** so code, docs, versions,
   and public API signals are ranked by source role and graph semantics, not only
   lexical match.
 - **Versioned source retention** with `code_changes` diffs for added, removed,
   and changed symbols. Versions are linked to each other only on request (see
   [Known Limits](#known-limits)).
-- **Optional SemSource workbench implementation**: the repurposed `ui` profile
-  layers the SemSource-owned source/readiness/search workbench and an explicit
-  Caddy allowlist over the unchanged core. Its first immutable multi-platform image
-  and released-profile compatibility evidence are published.
-- **Independent core and workbench proof**: `task core:smoke` proves the default
-  profile never resolves UI artifacts; `task ui:smoke:dev` exercises the local
-  workbench through Caddy with containerized Playwright at desktop and narrow
-  widths. The released profile also passed browser smoke 6/6 against its exact first registry digest.
-- **UI image publication mechanism**: pull requests validate UI/browser/clean-image and release
-  verifier contracts without publishing. Trusted `main` and release-tag pushes can publish
-  multi-platform `ghcr.io/c360studio/semsource-ui` images, then verify an exact immutable manifest
-  through the released profile. The first trusted `main` workflow passed all six jobs for revision
-  `25b2816d14a147c1d6eb7b54e40668b51ba3574a` and manifest
-  `sha256:43edacf62e7908681e7bedd193d1b18f3ebe8f3de438d417c6c091517020ea20`.
-- **Live-state WebSocket export** (`/ws`) remains available in standalone mode for
-  live-state consumers such as live UI updates. It watches `ENTITY_STATES` and
-  emits convergent `put`/`delete`/`poisoned`/`synced` frames, not the raw event
-  stream ([ADR-0001](docs/adr/0001-websocket-exports-raw-entities.md), amended by
-  ADR-0013). The primary governed read contract is still graph query/MCP/GraphQL.
-- **Governed workbench graph drill-down integration** uses `want: ["graph"]` on the existing
-  `POST /code-context/context` route. It preserves explicit typed facts, directed edges, supplied
-  evidence, graph-local truncation, opaque handles, and coherent revision semantics without adding a
-  SemSource graph endpoint or GraphQL dependency. The local WebGL/Sigma renderer has synchronized
-  keyboard and screen-reader surfaces.
+- **Optional workbench** (the Compose `ui` profile): source status and
+  readiness, the six agent read tools run at the agents' own MCP endpoint with
+  the reply shown whole, and a bounded graph view. It keeps the page while it
+  refreshes and says when an answer is incomplete. It has no chat and no
+  whole-graph view. The default profile never starts or needs it.
+- **Published images**: each release publishes `ghcr.io/c360studio/semsource`
+  and `ghcr.io/c360studio/semsource-ui` for `linux/amd64` and `linux/arm64`.
+  CI starts the published workbench by its exact digest and runs the browser
+  checks against it.
+- **Live-state WebSocket export** (`/ws`) for consumers such as live UI updates.
+  It watches `ENTITY_STATES` and emits convergent
+  `put`/`delete`/`poisoned`/`synced` frames
+  ([ADR-0001](docs/adr/0001-websocket-exports-raw-entities.md), amended by
+  ADR-0013). It does not start while `SEMSOURCE_API_TOKEN` is set. Graph query,
+  MCP and GraphQL stay the main way to read.
 
 ## Known Limits
 
 - **Same-LAN deployment focus.** No built-in TLS/reverse-proxy hardening yet; run
   exposed deployments behind your own gateway.
-- **Released workbench use is exact-pin only.** The first verified pin is
-  `ghcr.io/c360studio/semsource-ui:sha-25b2816d14a147c1d6eb7b54e40668b51ba3574a@sha256:43edacf62e7908681e7bedd193d1b18f3ebe8f3de438d417c6c091517020ea20`.
-  Mutable `latest` remains forbidden as release evidence. Local development uses the explicit
-  `docker-compose.ui-dev.yml` override or `task ui:smoke:dev`.
-- **Graph drill-down is bounded and capability-gated.** It is offered only when the structural index
-  and graph contract are ready. Each graph reply replaces the graph, and a truncated one says so;
-  results do not add up across queries.
-- **GraphQL capabilities are not advertised.** The beta.153 graph-facet adoption uses the existing
-  code-context HTTP route and does not claim or require GraphQL projection coverage.
-- **Large-corpus query readiness is still being hardened.** Real dogfooding found
-  graph-index scale and readiness gaps on SemStreams; the Tier 0 graded runs on
-  SemEngine alpha.6 (OSH, 29,422 entities) are the current scale evidence.
-  SemSource files substrate gaps as SemEngine issues instead of hiding them
-  locally.
+- **Facts can outlive their source.** Nothing marks the entities of a deleted
+  branch, a removed source, or a URL that now returns 404: they stay in the
+  graph and read as current. The source is no longer read (a branch or a removed
+  source from the next restart), and a failing page is counted in `error_count`.
+  Only a fresh store and a re-ingest clear them. Deleted files, removed symbols, dropped
+  dependencies and deleted S3 objects are marked stale.
+- **Staleness marking stops past 200,000 entities in one deployment**
+  ([#459](https://github.com/C360Studio/semsource/issues/459)). Each pass reads
+  the whole deployment and fails above that number, so nothing more is marked
+  stale and doc-to-code links stop updating; the log warns once. No setting
+  raises the limit. The largest corpus in our gate runs holds about 52,000.
+- **`source_status` can lag a fetch by 30 seconds.** A git source reports its
+  `head_commit` and `last_fetch_at` every 30 seconds, so the graph can already
+  answer from a commit that status does not show yet.
+- **The workbench needs an exact image pin**: the tag and digest of the same
+  release as the core ([how](README.md#ui-profile--add-the-semsource-workbench)).
+  `latest` is refused.
+- **The workbench's graph view is bounded.** It is offered only when the
+  structural index is ready. Each graph reply replaces the graph, and a
+  truncated one says so; results do not add up across queries.
+- **Large stores take time and memory.** Measured on beta.20, on a 2018 Intel
+  Mac mini, one run each: 51,772 entities took 17 minutes to first ingest at
+  Tier 0 and 63 at Tier 1, and SemSource peaked at about 7 GB
+  ([record](scripts/scorecard/results/SUMMARY-gate-beta20.md)).
+- **Some links are never made.** TypeScript calls do not link across
+  repositories ([#803](https://github.com/C360Studio/semsource/issues/803)).
+  Java calls through a parent class from another repository do not
+  ([#838](https://github.com/C360Studio/semsource/issues/838)), nor does a Go type that implements
+  another repository's interface without naming it
+  ([#740](https://github.com/C360Studio/semsource/issues/740)). `code_impact`'s
+  notes say what each language leaves out. Kotlin build files
+  ([#844](https://github.com/C360Studio/semsource/issues/844)) and Gradle
+  version catalogs ([#952](https://github.com/C360Studio/semsource/issues/952))
+  are not read.
 - **Media sources are alpha.** `image`/`video`/`audio` ingestion is
   metadata-by-reference and functional, but has not been exercised recently
   and sits outside the current hardening focus; media bytes are also still
   local-filestore backed (not shared ObjectStore payloads). The hardened,
   continuously verified paths are code/docs/config/git/url.
-- **Passage chunking requires a graph rebuild, not a reindex.** The substrate
-  cannot clear a stored body reference in place, so parents would keep their old
-  whole-file bodies through an in-place reindex. See
-  [`docs/migration/doc-passage-chunking.md`](docs/migration/doc-passage-chunking.md).
-- **The raw WebSocket path default is `/ws`.** `websocket_path` is honored
-  again since beta.7 (SemStreams #945 restored the surface); `/ws` remains the
-  default and documented contract path, and the ui profile's Caddy config
-  assumes it.
+- **The WebSocket path defaults to `/ws`.** `websocket_path` changes it, but the
+  `ui` profile's Caddy config assumes the default.
 - **C++ call edges are deliberately absent.** C is supported with a
   corpus-unique binding rule; C++ resolution was deferred whole rather than
   shipping guessed edges (see the README coverage matrix — a wrong edge is
@@ -253,9 +265,8 @@ do nothing, no reseed is needed, and HTTP and NATS replies are unchanged. In
 - **Version diffs do not detect renames.** A renamed or moved symbol currently
   appears as a removal plus an addition.
 - **No version of a symbol is guaranteed to be listed first.** The pass that links
-  versions runs only on a `graph.supersession.run` request, can write wrong links
-  ([#497](https://github.com/C360Studio/semsource/issues/497)), and does not
-  settle the order
+  versions runs only on a `graph.supersession.run` request, can write wrong
+  links, and does not settle the order
   ([#756](https://github.com/C360Studio/semsource/issues/756)).
 - **Submodule expansion covers boot-configured sources.** Repo/git sources
   added at runtime via `add_source` materialize their submodules and report
@@ -275,18 +286,13 @@ the path to the gate; each stays planned.
 
 ### Workbench Release Discipline
 
-- Carry each verified immutable workbench pin into the matching SemSource release notes and keep
-  future tag publications subject to the same registry/local/Compose/runtime evidence gate.
-- Keep the former SemTeams profile note as historical evidence only; it creates
-  no current SemSource compatibility obligation.
+- Name each release's workbench tag and digest beside its core image, and keep
+  every publication subject to the same registry, Compose and browser checks.
 
 ### Query Reliability And Scale
 
-- Re-check graph-index write amplification and query-index readiness on
-  SemEngine (first found on SemStreams), and file what remains as SemEngine
-  issues, so `phase: ready` means consumers can reliably query large repos.
-- Track the GraphQL capabilities route/responder mismatch until the substrate
-  contract is aligned, then advertise the surface.
+- Keep measuring ingest time, index readiness and memory on large repositories,
+  and file what SemEngine must change as SemEngine issues.
 - Validate Tier 2 LLM community summaries and local/global/summary search as
   first-class options, once SemEngine ships them
   ([semengine#485](https://github.com/C360Studio/semengine/issues/485)).
@@ -307,18 +313,15 @@ the path to the gate; each stays planned.
 
 ### Project Knowledge Workbench
 
-- Complete the opt-in SemSource workbench under this repository's `ui/`; do not
-  add a second browser profile or a runtime/build dependency on a sibling UI.
-- Keep the selectively ported search, evidence, responsive, and accessibility
-  behavior locally owned and guarded by SemSource tests. Donor UIs are reference
-  evidence, not canonical dependencies.
-- Lead with source status, readiness, search, evidence, and bounded materialized
-  project views; keep whole-graph visualization as investigation drill-down.
-- Preserve a complete UI-free path: every workbench action must use a SemSource
-  backend contract also available to non-UI automation.
-- Planning is active under
-  [`add-opt-in-source-workbench`](openspec/changes/add-opt-in-source-workbench/);
-  governed graph drill-down is implemented against the adopted SemStreams #533 contract.
+The workbench ships frozen in v1 at status, search and the bounded graph view
+(owner, 2026-12-29): its job is to show a human what an agent gets. After v1:
+
+- Lead with bounded, materialized project views beside status, readiness,
+  search and evidence.
+- Keep a complete UI-free path: every workbench action uses a SemSource backend
+  contract that non-UI automation can use too.
+- Keep the UI owned here, with no second browser profile and no runtime or build
+  dependency on a sibling UI.
 
 ### Project Knowledge Interoperability
 
@@ -363,6 +366,11 @@ would unblock you, open an issue on
 is how we prioritize.
 
 ## Recently Shipped
+
+Everything from here down is the record of past releases, newest first. Each was
+written for its tag: an issue it calls open was open on the date it gives, and may
+be closed since. What is open now is in [Known Limits](#known-limits) and on
+[GitHub](https://github.com/C360Studio/semsource/issues).
 
 - `v1.0.0-beta.20` (**reset and re-ingest**; a config with two git sources of one
   remote repository on different branches no longer starts, #911): the eleventh
@@ -1038,10 +1046,8 @@ the container. There is no switch to turn the checker off.
   misses (#683, Backlog); following a value through a table row or field (#715)
   and a TypeScript consumer to its Go route (#708), both Backlog: ideas. An
   exact literal lookup reads every holder in its partition until SemEngine
-  offers an index for it (C360Studio/semengine#1001). Carried from beta.17 with
-  the same placement: #662, #611, #625, #630, #635, #647, #648, #585, #562
-  (Backlog); #626, #627, #567 (F); #628, #629, #636, #643 (H3); #595 (F2);
-  #638, #639 (Backlog: ideas); C360Studio/semengine#899.
+  offers an index for it (C360Studio/semengine#1001). Carried from beta.17 and
+  still open on 2027-01-01: #625, #639 and C360Studio/semengine#899.
 - **Evidence.** The acceptance proofs are the per-PR tests and gates. For #712,
   gopls v0.20.0 reported all 78,544 edges the checker emitted over three
   repositories
@@ -1190,10 +1196,8 @@ apply too.
   modification time are (`// shortcut:` in `source/ast/golang/inputs.go`); a
   re-link counts its parse failures in `ErrorCount` again; and an ordinary
   pass's success clears the service's failing condition while links-only work
-  is still owed. Carried from beta.16 with the same placement: #655, #611,
-  #625, #630, #635, #647, #648, #585, #562 (Backlog); #626, #627, #567 (F);
-  #628, #629, #636, #643 (H3); #595 (F2); #638, #639, #640 (Backlog: ideas);
-  C360Studio/semengine#899.
+  is still owed. Carried from beta.16 and still open on 2027-01-01: #625, #639
+  and C360Studio/semengine#899.
 - **Evidence.** The acceptance proofs are PR #661's tests (the re-link and its
   guard, the visibility wait, the shared retry's histories and a public
   `Stop`), non-destructive mutation checks with every mutant detected, and a
@@ -1352,8 +1356,7 @@ too.
   reply check (#648). Doc mention limits: #626 and #627 (milestone F), #628
   and #629 (H3). Lifecycle pass follow-ups #636 and #643 (H3). The
   relationship band's first result found #638, #639 and #640 (Backlog: ideas).
-  Carried from beta.15: C360Studio/semengine#899, #595 (F2), #585 and #562
-  (Backlog), #567 (F).
+  Carried from beta.15 and still open on 2027-01-01: C360Studio/semengine#899.
 - **Evidence.** The acceptance proofs are the PR-level tests: PR #587's
   two-repository acceptance, the `TestFunctionParity` exceptions for #641 and
   #642, the end-to-end tests `TestE2E_LifecyclePassLinksDocMentions` and
@@ -1894,7 +1897,7 @@ cannot be upgraded in place. Consumers should read the
   beta.10 image the verdicts and bytes match, but R1 is 35/36: two tail results
   of one correctly answered question swap with ingestion order (#324;
   [record](scripts/scorecard/results/SUMMARY-beta10-tier0.md)). The question sets are
-  newer than the ones behind the beta.9 numbers above, so the two are not
+  newer than the ones behind the beta.9 numbers below, so the two are not
   comparable.
 - **Also in this tag.** Boot-time branch and submodule discovery with a
   restart-required signal (#216); `semsource.json` edits apply on a retained
@@ -1956,8 +1959,8 @@ The list below is the shape up to the latest public tag, beta.20:
    bytes, hard max still 3,500. #850: TypeScript signature edges are stored but
    filtered from the code lens. New entity types `trait`, `impl` and `module`
    (Rust). A restricted NATS user needs
-   `$JS.API.DIRECT.GET.KV_INCOMING_INDEX`. No scorecard on this tag (#922). Open:
-   #847, #803, #838, #844, #845, #470, #500.
+   `$JS.API.DIRECT.GET.KV_INCOMING_INDEX`. No scorecard on this tag (#922). Still
+   open on 2027-01-01: #803, #838, #844.
 2. `v1.0.0-beta.19` is the tenth SemEngine release — **clean reseed, not in
    place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
    handles). SemEngine `v0.1.0-alpha.18`, Go 1.26.12, composition generation 7 to
@@ -1972,8 +1975,8 @@ The list below is the shape up to the latest public tag, beta.20:
    subjects granted. #456: watched doc roots sweep after the seed and every 2 h;
    #741: lifecycle requests gain optional `seed_sweep`. #779: passage hard max
    6,000 to 3,500 bytes. #444: own predicate IRIs under
-   `https://w3id.org/c360/semsource/`. No scorecard on this tag. Open: #787, #788,
-   #729, #730, #767, #751, #740, #757.
+   `https://w3id.org/c360/semsource/`. No scorecard on this tag. Still open on
+   2027-01-01: #740.
 3. `v1.0.0-beta.18` is the ninth SemEngine release — **clean reseed, not in
    place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
    handles). Same SemEngine pin, composition generation still 7, no existing ID
@@ -1997,8 +2000,7 @@ The list below is the shape up to the latest public tag, beta.20:
    docs index `openspec/specs`, never `openspec/changes`. #707: merged headings
    join the passage title. #673: `doc_links.state` on both status surfaces.
    Inventory on the released image (set 2005): 42/52, 0 wrong; relationship 4/7,
-   dogfood 33/36. Open: #729 (a module needing Go above 1.26.11 gets no type
-   check), #717, #682, #683, #715, #708, C360Studio/semengine#1001.
+   dogfood 33/36. Still open on 2027-01-01: #683, C360Studio/semengine#1001.
 4. `v1.0.0-beta.17` is the eighth SemEngine release — **in place from
    beta.16**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `go.mod`, `config/`, `cmd/` or `entityid/` change,
@@ -2032,8 +2034,7 @@ The list below is the shape up to the latest public tag, beta.20:
    The Go function and method `dependents.note` gains the one-shot sentence
    (D3). Kept frozen stores gain at each start; a deployment whose sources all
    watch or sweep gains no link, while in a mixed one a frozen source's pass
-   also links watched passages. Open: #662 (Backlog, replayed against D5 for
-   the owner's closure decision). Acceptance is PR #661's tests and live run;
+   also links watched passages. Acceptance is PR #661's tests and live run;
    the regrade is #663.
 5. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
    beta.15**: the beta.12 SemEngine pin, no entity ID change, composition
@@ -2069,7 +2070,7 @@ The list below is the shape up to the latest public tag, beta.20:
    target for a now-linked call (any store) stay until a reconciled publish of the emitting entity succeeds: a
    sweep whose fingerprint differs from this run's last publish, or an
    accepted watched create or edit directly (even unchanged bytes, first time
-   after startup). Open: #655, #611, #625 (Backlog).
+   after startup). Still open on 2027-01-01: #625.
    Acceptance is the PR-level proofs; the regrade is #657.
 6. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
    beta.14**: the beta.12 SemEngine pin, no entity ID change, composition
@@ -2234,14 +2235,3 @@ The list below is the shape up to the latest public tag, beta.20:
    uses the adopted SemStreams #533 facet in `v1.0.0-beta.153` through the existing
    code-context route, with local and real-profile acceptance; GraphQL is not part
    of that slice.
-19. Active follow-ups are query-index readiness/scale, GraphQL capabilities
-   alignment, code/version intelligence, and federation validation (#184
-   easy-button onboarding closed in beta.9; both v1 blockers were done at
-   beta.9, and the v1 gate then remaining was SemStreams reaching v1; the
-   substrate is now SemEngine). The former upstream
-   watches semstreams#986 and #977 are both CLOSED (verified 2026-08-27);
-   #977 was fixed structurally in SemStreams `v1.0.0-beta.162`, which deletes
-   `internal/lifecyclejoin`. SemSource saw that race locally under
-   `go test -race -tags=integration` only while pinned to beta.161; the
-   SemEngine cutover retires that pin (`go.mod` requires no SemStreams module,
-   ADR-0013).
