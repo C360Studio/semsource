@@ -229,8 +229,8 @@ SEMSOURCE_UI_IMAGE=ghcr.io/c360studio/semsource-ui:<version>@sha256:<digest> \
 ```
 
 Layers the SemSource-owned project workbench and a Caddy reverse proxy on top of the unchanged core.
-The image reference must be an immutable tag-plus-digest release reference. Use the workbench of the
-same release as the core; this prints its digest:
+The image reference must be an immutable tag-plus-digest release reference; Compose does not check
+that, `task ui:smoke` does. Use the workbench of the same release as the core; this prints its digest:
 
 ```bash
 docker buildx imagetools inspect ghcr.io/c360studio/semsource-ui:v<version>

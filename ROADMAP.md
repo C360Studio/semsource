@@ -204,10 +204,11 @@ today:
   exposed deployments behind your own gateway.
 - **Facts can outlive their source.** Nothing marks the entities of a deleted
   branch, a removed source, or a URL that now returns 404: they stay in the
-  graph and read as current. The source is no longer read (a branch or a removed
-  source from the next restart), and a failing page is counted in `error_count`.
-  Only a fresh store and a re-ingest clear them. Deleted files, removed symbols, dropped
-  dependencies and deleted S3 objects are marked stale.
+  graph and read as current. A removed source, or a deleted branch of a source
+  that follows several, is not read from the next restart on. A configured URL is
+  still polled, and while it fails it is counted in `error_count`. Only a fresh
+  store and a re-ingest clear the old facts. Deleted files, removed symbols,
+  dropped dependencies and deleted S3 objects are marked stale.
 - **Staleness marking stops past 200,000 entities in one deployment**
   ([#459](https://github.com/C360Studio/semsource/issues/459)). Each pass reads
   the whole deployment and fails above that number, so nothing more is marked
@@ -222,7 +223,8 @@ today:
   written. `embedding.ready` in the status stays false until search is ready.
 - **The workbench needs an exact image pin**: the tag and digest of the same
   release as the core ([how](README.md#ui-profile--add-the-semsource-workbench)).
-  `latest` is refused.
+  Plain Compose starts whatever `SEMSOURCE_UI_IMAGE` names, `latest` included;
+  only `task ui:smoke` and the release checks refuse `latest`.
 - **The workbench's graph view is bounded.** It is offered only when the
   structural index is ready. Each graph reply replaces the graph, and a
   truncated one says so; results do not add up across queries.
@@ -256,7 +258,7 @@ today:
   is deliberately lenient), so a body-less navigational node still carries a
   title-only vector.
 - **Only documents are split into passages.** Code is already indexed per symbol;
-  web, config, and media sources are still one entity per artifact.
+  web pages, config files and media are not divided into passages.
 - **Version diffs do not detect renames.** A renamed or moved symbol currently
   appears as a removal plus an addition.
 - **No version of a symbol is guaranteed to be listed first.** The pass that links
