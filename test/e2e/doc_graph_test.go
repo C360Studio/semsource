@@ -17,8 +17,7 @@ import (
 // TestE2E_DocumentRouteDrawsOneEntity runs the binary on a guide and a go.mod
 // and asks the document route for the graph of one passage, one dependency and
 // the guide itself, by full ID, as the workbench does to open a result. Each
-// reply holds exactly that entity, though every passage's ID starts with the
-// guide's.
+// reply holds that one entity and its graph.
 //
 // spec: source-workbench / A result opens in the graph view
 func TestE2E_DocumentRouteDrawsOneEntity(t *testing.T) {
