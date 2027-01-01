@@ -306,7 +306,8 @@ func TestTotalMatchesHonestyInvariant(t *testing.T) {
 // spec: openspec/specs/graphrag-access/spec.md#Requirement: An answer discloses how far it escalated
 func TestHonouredHintsKeepTheirAnswers(t *testing.T) {
 	const id = "acme.semsource.repo.config.dependency.guava"
-	entity, err := json.Marshal(entityWithTriples(id, source.DcTitle, "guava", source.ConfigDepVersion, "33.0.0-jre"))
+	state := entityWithTriples(id, source.DcTitle, "guava", source.ConfigDepVersion, "33.0.0-jre")
+	entity, err := json.Marshal(gtypes.ExactEntity{Entity: &state, KVRevision: 5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,23 +339,31 @@ func TestHonouredHintsKeepTheirAnswers(t *testing.T) {
 	})
 
 	t.Run("no honoured claim without its answer", func(t *testing.T) {
-		data := &gtypes.GlobalSearchData{Text: empty, Entity: json.RawMessage(`"not an entity"`),
-			Hints: []gtypes.GlobalSearchHint{
-				{Hint: hintEntity, Detail: "guava", Honoured: true},
-				{Hint: hintPath, Detail: id, Honoured: true},
-				{Hint: "time_range", Detail: "last week", Reason: "words only"},
-			}}
-		_, _, hints := deriveHintAnswers(data)
-		for _, h := range hints[:2] {
-			if h.Honoured || h.Code != gatewayUnreadableCode || h.Reason == "" {
-				t.Errorf("hint %+v survived honoured without its answer, or lost the gateway's attribution", h)
+		for _, unreadable := range []string{
+			``, `null`, `"not an entity"`, `{}`, `{"entity":null,"kv_revision":5}`, `{"entity":{"triples":[]},"kv_revision":5}`,
+			`{"entity":"not an entity","kv_revision":5}`, `{"id":"` + id + `","triples":[]}`, // no reply of the entity verb
+		} {
+			data := &gtypes.GlobalSearchData{Text: empty, Entity: json.RawMessage(unreadable),
+				Hints: []gtypes.GlobalSearchHint{
+					{Hint: hintEntity, Detail: "guava", Honoured: true},
+					{Hint: hintPath, Detail: id, Honoured: true},
+					{Hint: "time_range", Detail: "last week", Reason: "words only"},
+				}}
+			got, _, hints := deriveHintAnswers(data)
+			if got != nil {
+				t.Errorf("%s was read as the entity %+v", unreadable, got)
 			}
-		}
-		if hints[2].Code != "" || hints[2].Reason != "words only" {
-			t.Errorf("an unhonoured substrate hint was rewritten: %+v", hints[2])
-		}
-		if !data.Hints[0].Honoured {
-			t.Error("the substrate's reply was mutated in place")
+			for _, h := range hints[:2] {
+				if h.Honoured || h.Code != gatewayUnreadableCode || h.Reason == "" {
+					t.Errorf("%s: hint %+v survived honoured without its answer, or lost the gateway's attribution", unreadable, h)
+				}
+			}
+			if hints[2].Code != "" || hints[2].Reason != "words only" {
+				t.Errorf("an unhonoured substrate hint was rewritten: %+v", hints[2])
+			}
+			if !data.Hints[0].Honoured {
+				t.Error("the substrate's reply was mutated in place")
+			}
 		}
 	})
 }

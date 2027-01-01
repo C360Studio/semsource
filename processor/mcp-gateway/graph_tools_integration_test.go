@@ -24,6 +24,7 @@ import (
 	"github.com/c360studio/semengine/metric"
 	"github.com/c360studio/semengine/natsclient"
 	"github.com/c360studio/semengine/payloadregistry"
+	graphindex "github.com/c360studio/semengine/processor/graph-index"
 	graphingest "github.com/c360studio/semengine/processor/graph-ingest"
 	graphlexical "github.com/c360studio/semengine/processor/graph-lexical"
 	graphquery "github.com/c360studio/semengine/processor/graph-query"
@@ -242,13 +243,14 @@ func TestIntegration_GraphSearchUnreadableReplyDisclosesUnknown(t *testing.T) {
 // TestIntegration_GraphSearchCarriesHonouredEntityAnswer drives the tool end
 // to end on a one-word reference the substrate answered beside zero word
 // matches: the entity reaches the agent, honoured, with no triples leaked.
+// spec: graphrag-access / An answer discloses how far it escalated
 func TestIntegration_GraphSearchCarriesHonouredEntityAnswer(t *testing.T) {
 	ctx := context.Background()
 	tc := natstest.New(t)
 	const reply = `{"data":{"text":{"level":0,"groups":[],"matches":[],"matched":0,"missing":0,
 		"bodies_not_indexed":0,"truncated":false,"unreadable_groups":0,"answer":"Found 0 matching entities in 0 groups."},
-		"entity":{"id":"acme.semsource.repo.config.dependency.guava","triples":[
-			{"subject":"acme.semsource.repo.config.dependency.guava","predicate":"dc.terms.title","object":"guava"}]},
+		"entity":{"entity":{"id":"acme.semsource.repo.config.dependency.guava","triples":[
+			{"subject":"acme.semsource.repo.config.dependency.guava","predicate":"dc.terms.title","object":"guava"}]},"kv_revision":3},
 		"hints":[{"hint":"entity","detail":"guava","honoured":true}]},
 		"indexed_revision":3,"producer":"graph-query"}`
 	sub, err := tc.Client.SubscribeForRequests(ctx, "graph.query.searchGraph",
@@ -392,5 +394,52 @@ func TestIntegration_DependenciesOfReadsTheStoredEdges(t *testing.T) {
 		if got := said(out); len(got) != 1 || got[0] != want {
 			t.Errorf("dependencies_of %q = %q, want %q", asked, got, want)
 		}
+	}
+}
+
+// TestIntegration_GraphSearchReturnsTheEntityAnIDNames runs the entity hint
+// through the real graph-query, graph-index and graph-ingest: a question that
+// is one full ID comes back as that entity, its hint honoured. The substrate
+// is asked first, so a failure here is the gateway's (#974).
+// spec: graphrag-access / An answer discloses how far it escalated
+func TestIntegration_GraphSearchReturnsTheEntityAnIDNames(t *testing.T) {
+	tc, put := realGraphQuery(t)
+	startLifecycle(t, "graph-index", func() (component.Discoverable, error) {
+		return graphindex.CreateGraphIndex(json.RawMessage(`{}`),
+			component.Dependencies{NATSClient: tc.Client, MetricsRegistry: metric.NewMetricsRegistry()})
+	})
+	const id = "acme.semsource.repo.config.project.sensorhub-h2"
+	now := time.Now().UTC()
+	put(gtypes.EntityState{ID: id, Triples: []message.Triple{
+		{Subject: id, Predicate: source.DcTitle, Object: "sensorhub-h2", Source: "test", Timestamp: now},
+		{Subject: id, Predicate: source.ConfigProjectBuild, Object: "gradle", Source: "test", Timestamp: now},
+	}})
+
+	request, err := json.Marshal(gtypes.GlobalSearchRequest{Query: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var substrate string
+	if !testutil.WaitFor(t, 20*time.Second, func() bool {
+		raw, err := tc.Client.RequestClassified(t.Context(), "graph.query.searchGraph", request, 3*time.Second)
+		substrate = fmt.Sprintf("%s (error: %v)", raw, err)
+		var reply graphSearchReply
+		return err == nil && json.Unmarshal(raw, &reply) == nil && len(reply.Data.Hints) == 1 && reply.Data.Hints[0].Honoured
+	}) {
+		t.Fatalf("the substrate never honoured the entity hint; last reply: %s", substrate)
+	}
+
+	res := callTool(t, connect(t, graphToolComponent(t, tc.Client)), "graph_search", map[string]any{"query": id})
+	text := res.Content[0].(*mcp.TextContent).Text
+	var out graphSearchResult
+	if res.IsError || json.Unmarshal([]byte(text), &out) != nil {
+		t.Fatalf("graph_search failed: %s", text)
+	}
+	if out.Entity == nil || out.Entity.ID != id || out.Entity.Label != "sensorhub-h2" || out.Entity.Repository != "repo" ||
+		out.Entity.Properties[source.ConfigProjectBuild] != "gradle" {
+		t.Errorf("entity = %+v, want %s with its label and values; the substrate sent %s", out.Entity, id, substrate)
+	}
+	if len(out.Hints) != 1 || out.Hints[0].Hint != hintEntity || !out.Hints[0].Honoured {
+		t.Errorf("hints = %+v, want the entity hint honoured", out.Hints)
 	}
 }
