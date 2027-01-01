@@ -5,12 +5,18 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("createReadinessPoller", () => {
-  it("does nothing while ready", () => {
+  // spec: source-workbench / Readiness display refreshes
+  it("keeps polling at the slower interval while ready", () => {
     const refresh = vi.fn();
-    const poller = createReadinessPoller(refresh, 10_000);
+    const poller = createReadinessPoller(refresh);
     poller.sync(false);
-    vi.advanceTimersByTime(30_000);
+    vi.advanceTimersByTime(29_999);
     expect(refresh).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30_000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    poller.stop();
   });
 
   it("polls on the interval while not ready", () => {
@@ -23,29 +29,22 @@ describe("createReadinessPoller", () => {
     expect(refresh).toHaveBeenCalledTimes(3);
   });
 
-  it("stops polling once ready and does not double-schedule on repeat syncs", () => {
+  // spec: source-workbench / Readiness display refreshes
+  it("changes pace with the verdict and does not reschedule on repeat syncs", () => {
     const refresh = vi.fn();
-    const poller = createReadinessPoller(refresh, 10_000);
+    const poller = createReadinessPoller(refresh);
     poller.sync(true);
+    vi.advanceTimersByTime(6_000);
     poller.sync(true);
-    poller.sync(true);
-    vi.advanceTimersByTime(10_000);
+    vi.advanceTimersByTime(4_000);
     expect(refresh).toHaveBeenCalledTimes(1);
     poller.sync(false);
-    vi.advanceTimersByTime(30_000);
+    vi.advanceTimersByTime(29_999);
     expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("restarts polling when readiness regresses", () => {
-    const refresh = vi.fn();
-    const poller = createReadinessPoller(refresh, 10_000);
-    poller.sync(true);
-    vi.advanceTimersByTime(10_000);
-    expect(refresh).toHaveBeenCalledTimes(1);
-    poller.sync(false);
     poller.sync(true);
     vi.advanceTimersByTime(10_000);
     expect(refresh).toHaveBeenCalledTimes(2);
+    poller.stop();
   });
 
   it("stop() clears an active timer and is safe to call repeatedly", () => {

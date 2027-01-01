@@ -220,6 +220,45 @@ describe("GraphPanel", () => {
     ).toBeInTheDocument();
   });
 
+  // spec: source-workbench / Readiness display refreshes
+  it("keeps the graph and disables submit and retry while not ready", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(parseFusionResponse(completeGraphResponse))
+      .mockRejectedValueOnce(new FusionSearchError("Try later", "busy", true));
+    const props = {
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory([]),
+    };
+    const view = render(GraphPanel, { capability: ready, ...props });
+    await submitGraph();
+    await screen.findByRole("list", { name: /graph entities/i });
+    await userEvent.click(
+      screen.getByRole("button", { name: /investigate graph/i }),
+    );
+    const retry = await screen.findByRole("button", {
+      name: /retry graph query/i,
+    });
+    await view.rerender({
+      capability: { ...ready, availability: "not_ready" },
+      ...props,
+    });
+    expect(
+      screen.getByRole("list", { name: /graph entities/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Query results. Readiness checks do not refresh these results.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /investigate graph/i }),
+    ).toBeDisabled();
+    expect(retry).toBeDisabled();
+  });
+
   it("does not offer retry for a nonretryable classified graph error", async () => {
     render(GraphPanel, {
       capability: ready,
@@ -302,6 +341,7 @@ describe("GraphPanel", () => {
     },
   );
 
+  // spec: source-workbench / Readiness display refreshes
   it.each([
     [
       {
@@ -312,7 +352,7 @@ describe("GraphPanel", () => {
         nodes: [],
         truncated: false,
       },
-      /index is index not ready.*retained.*retry/i,
+      /last graph query was deferred: index not ready.*retained.*retry/i,
     ],
     [
       {
@@ -327,15 +367,28 @@ describe("GraphPanel", () => {
   ])(
     "renders a valid no-graph fusion envelope truthfully",
     async (value, message) => {
-      render(GraphPanel, {
-        capability: ready,
+      const props = {
         errorContract: "1",
         graphContract: "1",
         query: vi.fn().mockResolvedValue(parseFusionResponse(value)),
         rendererFactory: rendererFactory([]),
-      });
+      };
+      const view = render(GraphPanel, { capability: ready, ...props });
       await submitGraph();
       expect(await screen.findByRole("status")).toHaveTextContent(message);
+      for (const availability of ["not_ready", "ready"] as const) {
+        await view.rerender({
+          capability: { ...ready, availability },
+          ...props,
+        });
+        expect(screen.getByRole("status")).toHaveTextContent(message);
+        expect(
+          screen.getByText(
+            "Query results. Readiness checks do not refresh these results.",
+          ),
+        ).toBeInTheDocument();
+      }
+      expect(props.query).toHaveBeenCalledOnce();
       expect(
         screen.queryByRole("list", { name: /graph entities/i }),
       ).not.toBeInTheDocument();
