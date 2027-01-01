@@ -323,14 +323,16 @@ the workbench's source list.
   keep the earlier one selected. It now adds the note "Some facts, relationships or
   evidence may be missing." A miss, an error or a background check leaves the graph
   as it is.
-- **The workbench's search panel runs all six agent read tools** (#925, first part):
+- **The workbench's search panel runs all six agent read tools** (#925):
   `code_search`, `code_context`, `doc_context`, `code_impact`, `graph_search` and
   `code_changes`. The page calls the MCP endpoint agents use, `/mcp-gateway/mcp`,
   with the same arguments, and shows every field of the reply, its exact text and its
   limits in plain sentences. It used to run code search only. A tool can now be run
   while an index is catching up; the panel names the index. This one view replaces
-  the list of search results with its detail pane. Opening a result in the graph view
-  is still to come.
+  the list of search results with its detail pane. "Open in graph" beside a code,
+  document or configuration result shows that one entity in the graph view; commits,
+  media, folders and repositories have no such button. A dependency's graph shows its
+  own facts, not who uses it.
 - **Every external image in the shipped Compose files is pinned by digest** (#471).
   Caddy, in the `ui` profile, is now `2.11.9`. The NATS command that `semsource init`
   and the "cannot connect to NATS" error print starts 2.15.4 with the `max_pending`
@@ -1817,9 +1819,9 @@ cannot be upgraded in place. Consumers should read the
   watching off no longer keeps status from `ready` (#957), one file that does not
   parse no longer marks the service degraded (#452), the workbench keeps its page
   while it refreshes (#475), lists an answer's limits (#477), replaces the graph on
-  each query (#478) and runs all six agent read tools (#925, first part), stamped
-  builds print one version and the full commit (#470), and the wizards check a
-  repository where it is typed (#498).
+  each query (#478) and runs all six agent read tools (#925), stamped builds print
+  one version and the full commit (#470), and the wizards check a repository where it
+  is typed (#498).
 - `v1.0.0-beta.20` (**reset and re-ingest**; a config with two git sources of one
   remote repository on different branches no longer starts, #911): the eleventh
   SemEngine release, on SemEngine `v0.1.0-beta.1`. Rust is a code language
@@ -2162,9 +2164,11 @@ The list below is the shape up to the latest public tag, beta.21:
    `ready`. #954: `objects_skipped` per source in status. #475: the workbench polls
    every 30 s when ready, 10 s otherwise. #477: it reads `unhydrated`,
    `damaged_entities`, `bodies_not_indexed`, `excluded`, `merge` and `body_reason`.
-   #478: one reply, one graph; `view_revision` is ignored. #925, first part: the
-   page calls `/mcp-gateway/mcp`, advertised as `queries.agent_tools`; opening a
-   result in the graph view is open. #452: capabilities and
+   #478: one reply, one graph; `view_revision` is ignored. #925: the page
+   calls `/mcp-gateway/mcp`, advertised as `queries.agent_tools`; a
+   `code_search`, `code_context`, `code_impact` or `doc_context` call with
+   `_meta: {"semsource/full_ids": true}` also gets the full IDs in the result's
+   `_meta`, and the reply text is unchanged. #452: capabilities and
    `healthy` follow the aggregate phase; `last_error` only flags; `source_inventory`
    is always ready. #470: version and commit come from Go's own VCS stamp; the
    ldflags variable and the Docker `VERSION` argument are gone. Open: #803, #838,
