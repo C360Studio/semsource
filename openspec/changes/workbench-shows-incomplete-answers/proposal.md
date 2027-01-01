@@ -1,6 +1,7 @@
 # The workbench says when an answer is incomplete
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:703600c676d5
 
 Track: quick (modifies one `source-workbench` Requirement; no new Requirement, one capability, no gate file).
 
