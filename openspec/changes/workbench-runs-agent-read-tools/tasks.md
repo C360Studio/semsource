@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Approve `proposal.md`, `design.md` and the spec deltas.
+- [x] 0.1 Approve `proposal.md`, `design.md` and the spec deltas.
 
 ## 1. Part 1: run the tools and show the reply (pull request #966, "Addresses #925")
 
