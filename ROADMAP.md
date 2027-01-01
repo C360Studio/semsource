@@ -157,7 +157,12 @@ do nothing, no reseed is needed, and HTTP and NATS replies are unchanged. In
 - A `dependents` block whose `note` repeats an earlier one says "Same as" and that
   block's key.
 
-## Current Release-Candidate Shape
+## Current Beta Shape
+
+SemSource stays in beta until SemEngine has a release candidate of its own
+(owner, [#927](https://github.com/C360Studio/semsource/issues/927)). Until then
+its releases fix bugs and follow SemEngine's beta tags. This is what `main` ships
+today:
 
 - **Graph-first ingestion** of code (Go, TypeScript/JavaScript, Svelte, Java,
   Python, Rust, C and C++), documents (Markdown, AsciiDoc, plain text), config
