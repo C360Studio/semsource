@@ -17,7 +17,7 @@
   that has `omitted_bodies: 2` and `failed_bodies: 1`, each explained on its own.
 - [ ] 1.5 `SearchPanel.svelte` uses 1.2 to 1.4; `searchCode` and its tests go. #475's keep-results tests still hold.
 - [ ] 1.6 With `agent_tools` ready and an index not ready, the panel names each such index with its supplied reason and a run is
-  sent; the graph panel refuses. A building index has no reason of its own (`readiness.go:43`), only an unavailable or
+  sent; the graph panel refuses while `graph_projection` is not ready. A building index has no reason of its own (`readiness.go:43`), only an unavailable or
   disabled one does, so the reason then comes from a query entry that names that index. Proof: unit tests with one and
   with two lagging indexes, and the file-save browser test.
 - [ ] 1.7 Browser tests: one call per tool, an error reply, an index that is behind; keyboard use and the accessibility scan.
