@@ -1,4 +1,4 @@
-import type { FusionResponse } from "./fusion";
+import { readLimits, type FusionLimits } from "./fusion";
 
 function counted(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
@@ -10,7 +10,7 @@ function unreadCause(reason: string, count: number): string {
 }
 
 /** Plain sentences for what the backend says this answer does not cover. */
-export function answerCaveats(response: FusionResponse): string[] {
+export function answerCaveats(response: FusionLimits): string[] {
   const caveats: string[] = [];
 
   // Also set when a read failed, so the line names no cause and claims no loss.
@@ -79,4 +79,41 @@ export function answerCaveats(response: FusionResponse): string[] {
   }
 
   return caveats;
+}
+
+function deferral(reason: unknown): string {
+  if (reason === "index_not_ready")
+    return "The answer was deferred: an index had not reported ready, so this reply is not an empty result.";
+  if (reason === "all_seeds_unhydrated")
+    return "The answer was deferred: matches were found but none could be read, so this reply is not an empty result.";
+  return "The answer was withheld, so this reply is not an empty result.";
+}
+
+/** Plain sentences for what any tool's reply says it does not cover. */
+export function replyCaveats(reply: unknown): string[] {
+  if (typeof reply !== "object" || reply === null || Array.isArray(reply))
+    return [];
+  const item = reply as Record<string, unknown>;
+  const caveats: string[] = [];
+  if (item.deferred === true) caveats.push(deferral(item.defer_reason));
+  if (item.truncated === true || item.paths_truncated === true)
+    caveats.push(
+      "The server truncated this reply; what it lists is not complete.",
+    );
+  // A comparison can list every change and still lack bodies.
+  const { omitted_bodies: omitted, failed_bodies: failed } = item;
+  if (typeof omitted === "number" && omitted > 0)
+    caveats.push(
+      `${counted(omitted, "body was", "bodies were")} skipped for size.`,
+    );
+  if (typeof failed === "number" && failed > 0)
+    caveats.push(`${counted(failed, "body", "bodies")} could not be read.`);
+  return [...caveats, ...answerCaveats(readLimits(item))];
+}
+
+/** Why a result has no body, for a reason this workbench knows. */
+export function missingBodyText(reason: unknown): string | undefined {
+  if (reason === "error") return "The body could not be read.";
+  if (reason === "not_found") return "This lookup did not find the body.";
+  return undefined;
 }

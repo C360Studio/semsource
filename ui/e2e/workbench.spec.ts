@@ -1,6 +1,72 @@
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+// Raw answers of the real MCP endpoint; see src/tests/fixtures/mcp.ts.
+import recorded from "../src/tests/fixtures/mcp-exchanges.json" with { type: "json" };
+
+interface ToolCall {
+  name: keyof typeof recorded;
+  arguments: Record<string, unknown>;
+}
+
+/** Serves one recorded answer of the MCP endpoint. */
+function fulfillRecorded(route: Route, name: keyof typeof recorded) {
+  const { status, content_type, session, body } = recorded[name];
+  return route.fulfill({
+    status,
+    body,
+    headers: {
+      ...(content_type ? { "Content-Type": content_type } : {}),
+      ...(session ? { "Mcp-Session-Id": "session-1" } : {}),
+    },
+  });
+}
+
+/** Serves a tool reply of the test's own, in the recorded envelope. */
+function fulfillTool(route: Route, reply: unknown) {
+  const text = JSON.stringify(reply);
+  const message = {
+    jsonrpc: "2.0",
+    id: 2,
+    result: { content: [{ type: "text", text }] },
+  };
+  return route.fulfill({
+    contentType: "text/event-stream",
+    body: `event: message\ndata: ${JSON.stringify(message)}\n\n`,
+  });
+}
+
+/** Answers the MCP endpoint; `answer` serves each tools/call, by default as recorded. */
+async function routeAgentTools(
+  page: Page,
+  answer: (route: Route, call: ToolCall) => unknown = (route, call) =>
+    fulfillRecorded(route, call.name),
+) {
+  const seen = { calls: [] as ToolCall[], others: [] as string[] };
+  await page.route("**/mcp-gateway/mcp", async (route) => {
+    const request = route.request();
+    if (request.method() === "DELETE") {
+      seen.others.push("DELETE");
+      return fulfillRecorded(route, "delete");
+    }
+    const message = request.postDataJSON() as {
+      method: string;
+      params: ToolCall;
+    };
+    if (message.method === "tools/call") {
+      seen.calls.push(message.params);
+      await answer(route, message.params);
+      return;
+    }
+    seen.others.push(message.method);
+    if (message.method === "initialize")
+      return fulfillRecorded(route, "initialize");
+    if (message.method === "tools/list")
+      return fulfillRecorded(route, "tools_list");
+    return fulfillRecorded(route, "initialized");
+  });
+  return seen;
+}
 
 async function horizontalOverflowReport(page: Page) {
   return page.evaluate(() => {
@@ -68,10 +134,16 @@ const capabilities = {
       method: "GET",
       href: "/source-manifest/summary",
     },
+    agent_tools: {
+      availability: "ready",
+      method: "POST",
+      href: "/mcp-gateway/mcp",
+    },
     code_search: {
       availability: "ready",
       method: "POST",
       href: "/code-context/search",
+      readiness: ["semantic_index"],
     },
     graph_projection: {
       availability: "unsupported",
@@ -146,7 +218,8 @@ function graphCapabilities() {
     availability: "ready",
     method: "POST",
     href: "/code-context/context",
-  };
+    readiness: ["structural_index"],
+  } as never;
   ready.contracts = {
     ...ready.contracts,
     fusion_graph_projection: "1",
@@ -155,6 +228,7 @@ function graphCapabilities() {
 }
 
 async function routeWorkbenchBootstrap(page: Page, document = capabilities) {
+  await routeAgentTools(page);
   await page.route("**/source-manifest/capabilities", (route) =>
     route.fulfill({ json: document }),
   );
@@ -182,8 +256,8 @@ async function routeWorkbenchBootstrap(page: Page, document = capabilities) {
   );
 }
 
+// spec: source-workbench / Project-first SemSource workbench
 test("renders the owned SemSource shell truthfully", async ({ page }) => {
-  let searchBody: unknown;
   // D6: the favicon and every other fix in this change must leave the page
   // free of console/page errors.
   const pageErrors: string[] = [];
@@ -230,32 +304,7 @@ test("renders the owned SemSource shell truthfully", async ({ page }) => {
       },
     }),
   );
-  await page.route("**/code-context/search", async (route) => {
-    searchBody = route.request().postDataJSON();
-    await route.fulfill({
-      json: {
-        contract_version: "2",
-        provenance: "embedding",
-        nodes: [
-          {
-            name: "loadWorkbench",
-            kind: "function",
-            path: "ui/src/lib/api/workbench.ts",
-            lines: [24, 76],
-            body: "export async function loadWorkbench() {}",
-            handle: "opaque-not-an-address",
-          },
-          {
-            name: "refresh",
-            kind: "function",
-            path: "ui/src/routes/+page.svelte",
-            body: "function refresh(): void {}",
-          },
-        ],
-        truncated: false,
-      },
-    });
-  });
+  const tools = await routeAgentTools(page);
 
   await page.goto("/");
 
@@ -289,17 +338,14 @@ test("renders the owned SemSource shell truthfully", async ({ page }) => {
     "Unsupported",
   );
 
-  await page.getByLabel("Search code").fill("workbench bootstrap");
-  await page.getByRole("button", { name: "Search" }).click();
-  await expect(
-    page.getByRole("button", { name: /loadWorkbench/i }),
-  ).toBeVisible();
-  expect(searchBody).toEqual({ query: "workbench bootstrap" });
-  await page.getByRole("button", { name: /refresh/i }).click();
-  await expect(
-    page.getByRole("article", { name: /result detail/i }),
-  ).toContainText("ui/src/routes/+page.svelte");
-  await expect(page.getByText("opaque-not-an-address")).toHaveCount(0);
+  await toolQuery(page).fill("workbench bootstrap");
+  await page.getByRole("button", { name: "Run tool" }).click();
+  await expect(page.getByRole("article", { name: "Tool reply" })).toContainText(
+    "golang.function.main-go-Start",
+  );
+  expect(tools.calls).toEqual([
+    { name: "code_search", arguments: { query: "workbench bootstrap" } },
+  ]);
   expect(pageErrors).toEqual([]);
 });
 
@@ -354,6 +400,7 @@ test("renders two sources of one repo differing only by branch without a duplica
   expect(pageErrors).toEqual([]);
 });
 
+// spec: source-workbench / The workbench tolerates every legitimate backend state
 test("stays alive and shows a distinct not-ready state when the index reports reset_required", async ({
   page,
 }) => {
@@ -369,7 +416,7 @@ test("stays alive and shows a distinct not-ready state when the index reports re
   await routeWorkbenchBootstrap(page, resetRequired);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("SemSource");
-  await expect(page.getByText(/reset required/i)).toBeVisible();
+  await expect(page.getByText(/reset required — reindex/i)).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
 
@@ -430,6 +477,7 @@ test("refreshes a not-ready panel every 10 seconds without a manual reload", asy
   expect(capabilitiesRequests).toBeGreaterThanOrEqual(2);
 });
 
+// spec: source-workbench / The search panel runs the agent read tools
 test("@a11y has no axe violations and follows keyboard result focus", async ({
   page,
 }) => {
@@ -458,59 +506,48 @@ test("@a11y has no axe violations and follows keyboard result focus", async ({
       },
     }),
   );
-  let releaseCancelledSearch!: () => void;
-  const cancelledSearch = new Promise<void>((resolve) => {
-    releaseCancelledSearch = resolve;
+  let releaseCancelled!: () => void;
+  const cancelled = new Promise<void>((resolve) => {
+    releaseCancelled = resolve;
   });
-  let searchRequests = 0;
-  await page.route("**/code-context/search", async (route) => {
-    searchRequests += 1;
-    if (searchRequests === 1) {
-      await cancelledSearch;
-      await route.abort("aborted");
-      return;
+  const tools = await routeAgentTools(page, async (route, call) => {
+    if (tools.calls.length === 1) {
+      await cancelled;
+      return route.abort("aborted");
     }
-    await route.fulfill({
-      json: {
-        contract_version: "2",
-        provenance: "embedding",
-        nodes: [
-          { name: "First result", path: "first.go" },
-          { name: "Second result", path: "second.go" },
-        ],
-        misses: [],
-        truncated: false,
-      },
-    });
+    return fulfillRecorded(route, call.name);
   });
   await page.goto("/");
 
-  const input = page.getByLabel("Search code");
-  await expect(input).toBeVisible();
+  const tool = page.getByLabel("Tool", { exact: true });
+  const query = toolQuery(page);
+  const run = page.getByRole("button", { name: "Run tool" });
+  await expect(tool).toBeVisible();
   await page.keyboard.press("Tab");
-  await expect(input).toBeFocused();
+  await expect(tool).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(query).toBeFocused();
   await page.keyboard.type("evidence");
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Search" })).toBeFocused();
   await page.keyboard.press("Enter");
-  const cancel = page.getByRole("button", { name: "Cancel search" });
+  const cancel = page.getByRole("button", { name: "Cancel run" });
   await expect(cancel).toBeVisible();
-  await page.keyboard.press("Tab");
+  await expect.poll(() => tools.calls.length).toBe(1);
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press("Tab");
   await expect(cancel).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(input).toBeFocused();
-  releaseCancelledSearch();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Search" })).toBeFocused();
+  await expect(tool).toBeFocused();
+  await expect
+    .poll(() => tools.others.slice(-2))
+    .toEqual(["notifications/cancelled", "DELETE"]);
+  releaseCancelled();
+  await run.focus();
   await page.keyboard.press("Enter");
-  const first = page.getByRole("button", { name: /First result/i });
-  await expect(first).toBeVisible();
+  const exact = page.getByText("Exact reply text");
+  await expect(exact).toBeVisible();
   await page.keyboard.press("Tab");
-  await expect(first).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: /Second result/i }),
-  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("exact-reply")).toBeVisible();
   const violations = await new AxeBuilder({ page }).analyze();
   expect(violations.violations).toEqual([]);
 });
@@ -718,7 +755,9 @@ test("@a11y a truncated graph replaces the earlier one and says it may be incomp
   await expect(
     page.getByRole("note", { name: "Limits of the graph shown" }),
   ).toContainText("Some facts, relationships or evidence may be missing.");
-  await expect(page.getByText(/retry/i)).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Graph drill-down" }).getByText(/retry/i),
+  ).toHaveCount(0);
   const scan = await new AxeBuilder({ page }).analyze();
   expect(scan.violations).toEqual([]);
 });
@@ -748,14 +787,10 @@ test("falls back to the accessible graph surface when WebGL initialization fails
   ).toBeVisible();
 });
 
-const searchResponse = {
+const searchReply = {
   contract_version: "2",
   provenance: "embedding",
-  nodes: [
-    { name: "First result", path: "first.go", body: "func First() {}" },
-    { name: "Second result", path: "second.go", body: "func Second() {}" },
-  ],
-  misses: [],
+  nodes: [{ name: "First result", path: "first.go", body: "func First() {}" }],
   truncated: false,
 };
 
@@ -794,7 +829,9 @@ async function routeLiveBackend(page: Page, initial = graphCapabilities()) {
     down: false,
     summaryDown: false,
     capabilityRequests: 0,
-    queryRequests: 0,
+    graphRequests: 0,
+    reply: searchReply as Record<string, unknown>,
+    tools: { calls: [] as ToolCall[], others: [] as string[] },
     /** Set to hold inventory and summary replies until it resolves. */
     hold: null as Promise<void> | null,
   };
@@ -828,21 +865,24 @@ async function routeLiveBackend(page: Page, initial = graphCapabilities()) {
     });
   });
   await page.route("**/code-context/*", (route) => {
-    backend.queryRequests += 1;
-    return route.fulfill({
-      json: route.request().url().endsWith("/search")
-        ? searchResponse
-        : graphResponse,
-    });
+    backend.graphRequests += 1;
+    return route.fulfill({ json: graphResponse });
   });
+  backend.tools = await routeAgentTools(page, (route) =>
+    fulfillTool(route, backend.reply),
+  );
   return backend;
 }
 
-/** Runs one search and one graph query, and picks the second item of each. */
+const toolQuery = (page: Page) => page.locator("#argument-query");
+const toolReply = (page: Page) =>
+  page.getByRole("article", { name: "Tool reply" });
+
+/** Runs one tool and one graph query, and picks the second graph entity. */
 async function investigate(page: Page) {
-  await page.getByLabel("Search code").fill("evidence");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await page.getByRole("button", { name: /Second result/ }).click();
+  await toolQuery(page).fill("evidence");
+  await page.getByRole("button", { name: "Run tool" }).click();
+  await expect(toolReply(page)).toContainText("func First() {}");
   await page.getByLabel("Graph query").fill("Alpha");
   await page.getByRole("button", { name: "Investigate graph" }).click();
   await page
@@ -852,10 +892,8 @@ async function investigate(page: Page) {
 }
 
 async function expectInvestigationKept(page: Page) {
-  await expect(page.getByLabel("Search code")).toHaveValue("evidence");
-  await expect(
-    page.getByRole("article", { name: "Result detail" }),
-  ).toContainText("func Second() {}");
+  await expect(toolQuery(page)).toHaveValue("evidence");
+  await expect(toolReply(page)).toContainText("func First() {}");
   await expect(page.getByLabel("Graph query")).toHaveValue("Alpha");
   await expect(
     page
@@ -937,37 +975,35 @@ test("a backend restart shows a banner and keeps the investigation", async ({
 });
 
 // spec: source-workbench / Readiness display refreshes
-test("a file save in watch mode disables submit and keeps the results", async ({
+test("a file save in watch mode blocks graph queries, not tools, and keeps the results", async ({
   page,
 }) => {
   await page.clock.install();
   const backend = await routeLiveBackend(page);
   await page.goto("/");
   await investigate(page);
-  const requestsBefore = backend.queryRequests;
-  const searchButton = page.getByRole("button", {
-    name: "Search",
-    exact: true,
-  });
+  const graphBefore = backend.graphRequests;
   const graphButton = page.getByRole("button", { name: "Investigate graph" });
 
   // The save leaves both indexes behind when the recheck runs.
   backend.document = laggingCapabilities();
   await page.clock.fastForward("00:31");
-  await expect(page.getByText("code_search is catching up")).toBeVisible();
-  await expect(page.getByText("graph_projection is catching up")).toBeVisible();
-  await expect(searchButton).toBeDisabled();
+  for (const line of [
+    "Structural index: building — graph_projection is catching up",
+    "Semantic index: building — code_search is catching up",
+  ])
+    await expect(page.getByText(line)).toBeVisible();
   await expect(graphButton).toBeDisabled();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await expectInvestigationKept(page);
-  await page.getByLabel("Search code").press("Enter");
   await page.getByLabel("Graph query").press("Enter");
-  expect(backend.queryRequests).toBe(requestsBefore);
+  expect(backend.graphRequests).toBe(graphBefore);
+  await toolQuery(page).press("Enter");
+  await expect.poll(() => backend.tools.calls.length).toBe(2);
   await expectInvestigationKept(page);
 
   backend.document = graphCapabilities();
   await page.clock.fastForward("00:11");
-  await expect(searchButton).toBeEnabled();
   await expect(graphButton).toBeEnabled();
   await expectInvestigationKept(page);
 });
@@ -1024,10 +1060,8 @@ test("a backend that returns as another project drops the old data", async ({
   await expect(page.getByText("other-project")).toBeVisible();
   await expect(summary).toContainText("HTTP 503");
   await expect(summary).not.toContainText("42 entities");
-  await expect(page.getByLabel("Search code")).toHaveValue("");
-  await expect(
-    page.getByRole("article", { name: "Result detail" }),
-  ).toHaveCount(0);
+  await expect(toolQuery(page)).toHaveValue("");
+  await expect(toolReply(page)).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Graph entities" })).toHaveCount(
     0,
   );
@@ -1039,22 +1073,18 @@ test("@a11y a caveat stays with its answer across a readiness check", async ({
 }) => {
   await page.clock.install();
   const backend = await routeLiveBackend(page);
-  await page.route("**/code-context/search", (route) =>
-    route.fulfill({
-      json: {
-        ...searchResponse,
-        provenance: "lexical",
-        bodies_not_indexed: 3,
-        merge: {
-          honoured: false,
-          detail: "merged",
-          reason:
-            "request to graph.embedding.query.similar.with.a.long.subject.name.that.cannot.break: timeout",
-          code: "internal",
-        },
-      },
-    }),
-  );
+  backend.reply = {
+    ...searchReply,
+    provenance: "lexical",
+    bodies_not_indexed: 3,
+    merge: {
+      honoured: false,
+      detail: "merged",
+      reason:
+        "request to graph.embedding.query.similar.with.a.long.subject.name.that.cannot.break: timeout",
+      code: "internal",
+    },
+  };
   await page.route("**/code-context/context", (route) =>
     route.fulfill({
       json: {
@@ -1067,7 +1097,7 @@ test("@a11y a caveat stays with its answer across a readiness check", async ({
   await investigate(page);
 
   const searchLimits = page
-    .getByRole("region", { name: "Code search" })
+    .getByRole("region", { name: "Search with the agent tools" })
     .getByRole("note", { name: "Limits of this answer" });
   const graphLimits = page
     .getByRole("region", { name: "Graph drill-down" })
@@ -1087,21 +1117,25 @@ test("@a11y a caveat stays with its answer across a readiness check", async ({
 
   backend.document = laggingCapabilities();
   await page.clock.fastForward("00:31");
-  await expect(page.getByText("code_search is catching up")).toBeVisible();
+  await expect(page.getByText(/code_search is catching up/)).toBeVisible();
   await expectLimits();
   await expectInvestigationKept(page);
 });
 
-for (const { signal, queryKey, button } of [
-  { signal: "semantic_index", queryKey: "code_search", button: "Search" },
+for (const { signal, queryKey, label } of [
+  {
+    signal: "semantic_index",
+    queryKey: "code_search",
+    label: "Semantic index",
+  },
   {
     signal: "structural_index",
     queryKey: "graph_projection",
-    button: "Investigate graph",
+    label: "Structural index",
   },
 ] as const) {
   // spec: source-workbench / Readiness display refreshes
-  test(`checks fast until an unreported ${signal} unlocks its panel`, async ({
+  test(`checks fast until an unreported ${signal} is ready`, async ({
     page,
   }) => {
     await page.clock.install();
@@ -1123,12 +1157,18 @@ for (const { signal, queryKey, button } of [
     } as never;
     const backend = await routeLiveBackend(page, missing);
     await page.goto("/");
-    const submit = page.getByRole("button", { name: button, exact: true });
-    await expect(submit).toBeDisabled();
+    const waiting = page.getByText(
+      `${label}: unknown — Index readiness is unavailable`,
+    );
+    const graph = page.getByRole("button", { name: "Investigate graph" });
+    await expect(waiting).toBeVisible();
+    await expect(page.getByRole("button", { name: "Run tool" })).toBeEnabled();
+    if (signal === "structural_index") await expect(graph).toBeDisabled();
 
     backend.document = graphCapabilities();
     await page.clock.fastForward("00:11");
-    await expect(submit).toBeEnabled();
+    await expect(waiting).toHaveCount(0);
+    await expect(graph).toBeEnabled();
     const checks = backend.capabilityRequests;
 
     // Ready again: nothing at 20 seconds, one check at 30.
@@ -1138,3 +1178,142 @@ for (const { signal, queryKey, button } of [
     await expect.poll(() => backend.capabilityRequests).toBe(checks + 1);
   });
 }
+
+for (const { tool, args, shown } of [
+  {
+    tool: "code_search",
+    args: { query: "start", limit: 5, bodies: false },
+    shown: ["bodies_not_indexed", "This lookup did not find the body."],
+  },
+  {
+    tool: "code_context",
+    args: { query: "Start", repository: "github-com-acme-svc" },
+    shown: ["<script>window.pwned = true</script>", "caller"],
+  },
+  {
+    tool: "doc_context",
+    args: { query: "setup", bodies: true },
+    shown: ["docs/guide.md#12", "The body could not be read."],
+  },
+  {
+    tool: "code_impact",
+    args: { query: "Start", offset: 0, limit: 1 },
+    shown: [
+      "next_offset",
+      "complete",
+      "Calls through an interface are not listed.",
+    ],
+  },
+  {
+    tool: "graph_search",
+    args: { query: "sensor driver config" },
+    shown: ["SensorDriverConfig", "NOT community-backed", "total_matches"],
+  },
+  {
+    tool: "code_changes",
+    args: { project: "svc", from: "1.0.0", to: "1.1.0" },
+    shown: ["omitted_bodies", "failed_bodies", "to_body_error"],
+  },
+] as const) {
+  // spec: source-workbench / The search panel runs the agent read tools
+  // spec: source-workbench / A tool reply is shown whole
+  test(`runs ${tool} and shows its whole reply`, async ({ page }) => {
+    await routeWorkbenchBootstrap(page);
+    const tools = await routeAgentTools(page);
+    await page.goto("/");
+    await page.getByLabel("Tool", { exact: true }).selectOption(tool);
+    for (const [name, value] of Object.entries(args)) {
+      const field = page.locator(`#argument-${name}`);
+      if (typeof value === "boolean") await field.selectOption(String(value));
+      else await field.fill(String(value));
+    }
+    await page.getByRole("button", { name: "Run tool" }).click();
+
+    const reply = toolReply(page);
+    await expect(reply).toContainText(JSON.stringify(args));
+    for (const text of shown) await expect(reply).toContainText(text);
+    const wire = JSON.parse(recorded[tool].body.split("data: ")[1]);
+    expect(await page.getByTestId("exact-reply").textContent()).toBe(
+      wire.result.content[0].text,
+    );
+    expect(tools.calls).toEqual([{ name: tool, arguments: args }]);
+    expect(
+      await page.evaluate(() => (window as { pwned?: boolean }).pwned),
+    ).toBeUndefined();
+    const overflow = await horizontalOverflowReport(page);
+    expect(
+      overflow.documentWidth,
+      `horizontal overflow: ${JSON.stringify(overflow)}`,
+    ).toBeLessThanOrEqual(overflow.viewportWidth);
+  });
+}
+
+// spec: source-workbench / The search panel runs the agent read tools
+test("@a11y an argument the server refuses shows the error an agent gets", async ({
+  page,
+}) => {
+  await routeWorkbenchBootstrap(page);
+  const tools = await routeAgentTools(page, (route) =>
+    fulfillRecorded(route, "refused_argument"),
+  );
+  await page.goto("/");
+  await toolQuery(page).fill("start");
+  await page.locator("#argument-limit").fill("51");
+  await page.getByRole("button", { name: "Run tool" }).click();
+  await expect(toolReply(page)).toContainText(
+    "limit must be an integer between 1 and 50",
+  );
+  await expect(page.getByRole("alert")).toContainText("returned an error");
+  expect(tools.calls[0].arguments).toEqual({ query: "start", limit: 51 });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+// spec: source-workbench / A tool reply is shown whole
+test("a comparison at the server's limits stays usable", async ({ page }) => {
+  await routeWorkbenchBootstrap(page);
+  // The most the server sends: 2,000 changes and 512 KiB of bodies.
+  const body = `func F() {\n${"x".repeat(244)}\n}`.padEnd(262, " ");
+  const changes = Array.from({ length: 2000 }, (_, i) => ({
+    name: `Symbol${i}`,
+    path: "main.go",
+    type: "function",
+    status: "changed",
+    from_id: `acme.semsource-1a2b3c.svc-1-0-0.golang.function.main-go-Symbol${i}`,
+    to_id: `acme.semsource-1a2b3c.svc-1-1-0.golang.function.main-go-Symbol${i}`,
+    to_body: body,
+  }));
+  await routeAgentTools(page, (route) =>
+    fulfillTool(route, { project: "svc", ready: true, changes }),
+  );
+  await page.goto("/");
+  await page.getByLabel("Tool", { exact: true }).selectOption("code_changes");
+  for (const [name, value] of [
+    ["project", "svc"],
+    ["from", "1.0.0"],
+    ["to", "1.1.0"],
+  ])
+    await page.locator(`#argument-${name}`).fill(value);
+  await page.getByRole("button", { name: "Run tool" }).click();
+  await expect(
+    toolReply(page).getByText("Symbol1999", { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Tool", { exact: true }).selectOption("code_search");
+  await expect(toolQuery(page)).toBeVisible();
+});
+
+// spec: source-workbench / The capability document names the agent tool endpoint
+test("an older backend without the agent tools sends no tool call", async ({
+  page,
+}) => {
+  const older = structuredClone(capabilities) as {
+    queries: { agent_tools?: unknown };
+  };
+  delete older.queries.agent_tools;
+  await routeWorkbenchBootstrap(page, older as typeof capabilities);
+  const tools = await routeAgentTools(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("region", { name: "Search with the agent tools" }),
+  ).toContainText("Not advertised");
+  expect(tools).toEqual({ calls: [], others: [] });
+});

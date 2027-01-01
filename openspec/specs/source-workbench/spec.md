@@ -16,7 +16,8 @@ by trial and error.
 
 The workbench itself (`ui/src`) leads with project identity, readiness, and source inventory
 (`WorkbenchShell.svelte`) before offering the whole-graph drill-down as an investigation surface
-rather than the primary explanation of a project. Every state-changing action it exposes calls the
+rather than the primary explanation of a project. Its search panel runs the agents' read tools at the
+MCP endpoint agents use and shows their replies whole. Every state-changing action it exposes calls the
 same SemSource HTTP contract available to headless clients, and the graph view consumes the
 existing `POST /code-context/context` contract with `want: ["graph"]` rather than a UI-only
 projection endpoint. Each graph reply replaces the displayed graph, and a truncated one is shown with a

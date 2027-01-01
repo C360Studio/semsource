@@ -1,490 +1,297 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  AgentToolError,
+  listReadTools,
+  READ_TOOLS,
+  type ReadTool,
+  type RunTool,
+  type ToolDefinition,
+  type ToolReply,
+} from "$lib/api/agentTools";
 import type { Capability } from "$lib/contracts/capabilities";
 import {
-  parseFusionResponse,
-  type FusionResponse,
-} from "$lib/contracts/fusion";
-import { FusionSearchError } from "$lib/api/search";
+  exchange,
+  replyText,
+  toolList,
+  type ExchangeName,
+} from "../../tests/fixtures/mcp";
 import SearchPanel from "./SearchPanel.svelte";
 
 const ready: Capability = {
   availability: "ready",
   method: "POST",
-  href: "/code-context/search",
+  href: "/mcp-gateway/mcp",
 };
+const resultNote =
+  "Query results. Readiness checks do not refresh these results.";
 
-function result(overrides: Partial<FusionResponse> = {}): FusionResponse {
-  return {
-    contract_version: "2",
-    deferred: false,
-    provenance: "embedding",
-    nodes: [
-      {
-        name: "loadWorkbench",
-        kind: "function",
-        path: "ui/src/lib/api/workbench.ts",
-        lines: [21, 63],
-        body: "export async function loadWorkbench() {}",
-      },
-      { name: "refresh", path: "ui/src/routes/+page.svelte" },
-    ],
-    misses: [],
-    truncated: false,
-    ...overrides,
-  };
+const list = () =>
+  Promise.resolve(
+    READ_TOOLS.map(
+      (name) => toolList().find((tool) => tool.name === name) as ToolDefinition,
+    ),
+  );
+const replying = (reply: unknown) =>
+  vi.fn<RunTool>().mockResolvedValue({
+    text: typeof reply === "string" ? reply : JSON.stringify(reply),
+    isError: false,
+  });
+
+async function open(run: RunTool, props: Record<string, unknown> = {}) {
+  const view = render(SearchPanel, { capability: ready, list, run, ...props });
+  await screen.findByLabelText("Tool");
+  return view;
+}
+const input = (name: string) => screen.getByLabelText(new RegExp(`^${name}`));
+const choose = (tool: ReadTool) =>
+  userEvent.selectOptions(screen.getByLabelText("Tool"), tool);
+const submit = () =>
+  userEvent.click(screen.getByRole("button", { name: "Run tool" }));
+async function ask(run: RunTool, props?: Record<string, unknown>) {
+  const view = await open(run, props);
+  await userEvent.type(input("query"), "retry logic");
+  await submit();
+  return view;
+}
+const reply = () => screen.findByRole("article", { name: "Tool reply" });
+
+/** Every field name and value of a reply, in its own order. */
+function leaves(value: unknown): string[] {
+  if (Array.isArray(value))
+    return value.length ? value.flatMap(leaves) : ["[]"];
+  if (typeof value === "object" && value !== null)
+    return Object.entries(value).flatMap(([name, item]) => [
+      name,
+      ...leaves(item),
+    ]);
+  return [value === "" ? '""' : String(value)];
 }
 
+afterEach(() => vi.useRealTimers());
+
 describe("SearchPanel", () => {
-  it("shows missing, unsupported, not-ready, and invalid advertised states without probing", async () => {
-    const search = vi.fn();
+  // spec: source-workbench / The capability document names the agent tool endpoint
+  it("says why no tool can be run and sends nothing", async () => {
+    const listed = vi.fn(list);
+    const run = vi.fn<RunTool>();
     const view = render(SearchPanel, {
       capability: undefined,
-      errorContract: "1",
-      search,
+      list: listed,
+      run,
     });
     expect(screen.getByText("Not advertised")).toBeInTheDocument();
-
     await view.rerender({
       capability: {
         availability: "unsupported",
-        reason: {
-          code: "not_implemented",
-          message: "Search is unavailable in this deployment",
-          retryable: false,
-        },
+        reason: { code: "x", message: "No tools here", retryable: false },
       },
-      errorContract: "1",
-      search,
     });
-    expect(
-      screen.getByText("Search is unavailable in this deployment"),
-    ).toBeInTheDocument();
-
+    expect(screen.getByText("No tools here")).toBeInTheDocument();
     await view.rerender({
-      capability: {
-        availability: "not_ready",
-        method: "POST",
-        href: "/code-context/search",
-        reason: {
-          code: "semantic_index_not_ready",
-          message: "Semantic index is still building",
-          retryable: true,
-        },
-      },
-      errorContract: "1",
-      search,
+      capability: { ...ready, href: "https://other.example/mcp" },
     });
     expect(
-      screen.getByText("Semantic index is still building"),
+      screen.getByText(/invalid agent tools contract/i),
     ).toBeInTheDocument();
+    expect(listed).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
 
-    await view.rerender({
-      capability: { availability: "ready", method: "GET", href: "/search" },
-      errorContract: "1",
-      search,
+  // spec: source-workbench / The search panel runs the agent read tools
+  it("offers only the six read tools of the server's list", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const body = String(init?.body ?? "");
+      if (init?.method === "DELETE") return exchange("delete");
+      if (body.includes('"initialize"')) return exchange("initialize");
+      if (body.includes("notifications/")) return exchange("initialized");
+      return exchange("tools_list");
     });
-    expect(screen.getByText(/invalid search contract/i)).toBeInTheDocument();
-    expect(search).not.toHaveBeenCalled();
+    await open(vi.fn<RunTool>(), {
+      list: (href: string, signal: AbortSignal) =>
+        listReadTools(fetcher, href, signal),
+    });
+    expect(
+      within(screen.getByLabelText("Tool"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "code_search",
+      "code_context",
+      "doc_context",
+      "code_impact",
+      "graph_search",
+      "code_changes",
+    ]);
   });
 
-  it("renders supplied results, provenance, truncation, and accessible list/detail selection", async () => {
-    const search = vi.fn().mockResolvedValue(result({ truncated: true }));
-    render(SearchPanel, { capability: ready, errorContract: "1", search });
-    const user = userEvent.setup();
-    await user.type(
-      screen.getByLabelText(/search code/i),
-      "workbench bootstrap",
-    );
-    await user.click(screen.getByRole("button", { name: "Search" }));
-
-    expect(search).toHaveBeenCalledWith(
-      "/code-context/search",
-      "workbench bootstrap",
-      "1",
-      expect.any(AbortSignal),
-    );
-    expect(
-      await screen.findByText(/results were truncated/i),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText(/provenance: embedding/i)).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: /refresh/i }));
-    expect(
-      screen.getByRole("article", { name: /result detail/i }),
-    ).toHaveTextContent("ui/src/routes/+page.svelte");
-    expect(screen.queryByText("opaque-do-not-address")).not.toBeInTheDocument();
-  });
-
-  // spec: source-workbench / Readiness display refreshes
-  it("distinguishes an unready response from a ready empty response and renders misses", async () => {
-    const search = vi
-      .fn()
-      .mockResolvedValueOnce(
-        result({
-          deferred: true,
-          defer_reason: "index_not_ready",
-          nodes: [],
-        }),
-      )
-      .mockResolvedValueOnce(
-        result({
-          nodes: [],
-          misses: [{ query: "rettry", did_you_mean: ["retry", "backoff"] }],
-        }),
-      )
-      .mockResolvedValueOnce(result({ nodes: [], misses: [] }));
-    render(SearchPanel, { capability: ready, errorContract: "1", search });
-    const user = userEvent.setup();
-    const input = screen.getByLabelText(/search code/i);
-
-    await user.type(input, "first");
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    expect(
-      await screen.findByText(/last search was deferred: index not ready/i),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/no code results/i)).not.toBeInTheDocument();
-
-    await user.clear(input);
-    await user.type(input, "rettry");
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    expect(await screen.findByText(/did you mean/i)).toBeInTheDocument();
-    expect(screen.getByText("retry")).toBeInTheDocument();
-
-    await user.clear(input);
-    await user.type(input, "nothing");
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    expect(await screen.findByText(/no code results/i)).toBeInTheDocument();
-  });
-
-  // spec: source-workbench / Readiness display refreshes
-  it.each([
-    ["miss", { misses: [{ query: "q", did_you_mean: ["other"] }] }, "other"],
-    ["empty", {}, /no code results/i],
+  // spec: source-workbench / The search panel runs the agent read tools
+  it.each<[ReadTool, Record<string, string>, Record<string, unknown>]>([
     [
-      "deferred",
-      { deferred: true, defer_reason: "index_not_ready" },
-      /last search was deferred/i,
+      "code_search",
+      { query: "retry", limit: "51", bodies: "false" },
+      { query: "retry", limit: 51, bodies: false },
+    ],
+    [
+      "code_context",
+      { query: "Start", repository: "svc" },
+      { query: "Start", repository: "svc" },
+    ],
+    [
+      "doc_context",
+      { query: "setup", bodies: "true" },
+      { query: "setup", bodies: true },
+    ],
+    [
+      "code_impact",
+      { query: "Start", offset: "0", limit: "x" },
+      { query: "Start", offset: 0, limit: "x" },
+    ],
+    ["graph_search", { query: "how" }, { query: "how" }],
+    [
+      "code_changes",
+      { project: "svc", from: "1.0.0", to: "1.1.0" },
+      { project: "svc", from: "1.0.0", to: "1.1.0" },
     ],
   ])(
-    "keeps the results note on a %s answer after the index recovers",
-    async (_name, overrides, text) => {
-      const search = vi
-        .fn()
-        .mockResolvedValue(result({ nodes: [], misses: [], ...overrides }));
-      const props = { errorContract: "1", search };
-      const view = render(SearchPanel, { capability: ready, ...props });
-      await userEvent.type(screen.getByLabelText(/search code/i), "q");
-      await userEvent.click(screen.getByRole("button", { name: "Search" }));
-      await screen.findByText(text);
-      for (const availability of ["not_ready", "ready"] as const) {
-        await view.rerender({
-          capability: { ...ready, availability },
-          ...props,
-        });
-        expect(screen.getByText(text)).toBeInTheDocument();
-        expect(
-          screen.getByText(
-            "Query results. Readiness checks do not refresh these results.",
-          ),
-        ).toBeInTheDocument();
-      }
-      expect(search).toHaveBeenCalledOnce();
+    "runs %s with exactly the arguments entered",
+    async (tool, typed, sent) => {
+      const run = vi
+        .fn<RunTool>()
+        .mockResolvedValue({ text: replyText(tool), isError: false });
+      await open(run);
+      await choose(tool);
+      for (const [name, value] of Object.entries(typed))
+        if (input(name).tagName === "SELECT")
+          await userEvent.selectOptions(input(name), value);
+        else await userEvent.type(input(name), value);
+      await submit();
+      expect(run).toHaveBeenCalledExactlyOnceWith(
+        "/mcp-gateway/mcp",
+        tool,
+        sent,
+        expect.any(AbortSignal),
+      );
+      expect(await reply()).toHaveTextContent(
+        `${tool} Arguments sent: ${JSON.stringify(sent)}`,
+      );
     },
   );
 
-  it("keeps blank queries idle", async () => {
-    const search = vi.fn();
-    render(SearchPanel, { capability: ready, errorContract: "1", search });
-    await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(search).not.toHaveBeenCalled();
-    expect(screen.getByText(/enter a code search query/i)).toBeInTheDocument();
+  // spec: source-workbench / The search panel runs the agent read tools
+  it("does not run a tool whose required argument is blank", async () => {
+    const run = vi.fn<RunTool>();
+    await open(run);
+    await submit();
+    await userEvent.type(input("query"), "   ");
+    await submit();
+    expect(run).not.toHaveBeenCalled();
   });
 
-  it("renders sanitized search errors without stale result detail", async () => {
-    const search = vi
-      .fn()
-      .mockResolvedValueOnce(result())
-      .mockRejectedValueOnce(new Error("Safe server message"));
-    render(SearchPanel, { capability: ready, errorContract: "1", search });
-    const user = userEvent.setup();
-    const input = screen.getByLabelText(/search code/i);
-    await user.type(input, "first");
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    expect(
-      await screen.findByRole("article", { name: /result detail/i }),
-    ).toBeInTheDocument();
-
-    await user.clear(input);
-    await user.type(input, "second");
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Safe server message",
-    );
-    expect(
-      screen.queryByRole("article", { name: /result detail/i }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("preserves classified transient search error code and retries", async () => {
-    const search = vi
-      .fn()
-      .mockRejectedValueOnce(
-        new FusionSearchError("Index timed out", "upstream_timeout", true, 504),
-      )
-      .mockResolvedValueOnce(result({ nodes: [{ name: "Recovered" }] }));
-    render(SearchPanel, { capability: ready, errorContract: "1", search });
-    const user = userEvent.setup();
-    await user.type(screen.getByLabelText(/search code/i), "retry");
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "upstream_timeout",
-    );
-    await user.click(screen.getByRole("button", { name: /retry search/i }));
-    expect(await screen.findAllByText("Recovered")).not.toHaveLength(0);
-  });
-
-  it("aborts predecessors and suppresses stale or aborted completions", async () => {
-    const pending: Array<{
-      resolve: (value: FusionResponse) => void;
-      signal: AbortSignal;
-    }> = [];
-    const search = vi.fn(
-      (
-        _href: string,
-        _query: string,
-        _contract: string | undefined,
-        signal: AbortSignal,
-      ) =>
-        new Promise<FusionResponse>((resolve) =>
-          pending.push({ resolve, signal }),
-        ),
-    );
-    render(SearchPanel, { capability: ready, errorContract: "1", search });
-    const user = userEvent.setup();
-    const input = screen.getByLabelText(/search code/i);
-
-    await user.type(input, "old");
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    await user.clear(input);
-    await user.type(input, "new");
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    expect(pending[0]?.signal.aborted).toBe(true);
-
-    pending[1]?.resolve(result({ nodes: [{ name: "New result" }] }));
-    await screen.findAllByText("New result");
-    pending[0]?.resolve(result({ nodes: [{ name: "Old result" }] }));
-    await waitFor(() =>
-      expect(screen.queryByText("Old result")).not.toBeInTheDocument(),
-    );
-  });
-
-  it("aborts on capability change and resets selected detail for a new search", async () => {
-    let resolveFirst!: (value: FusionResponse) => void;
-    let firstSignal!: AbortSignal;
-    const search = vi
-      .fn()
-      .mockImplementationOnce(
-        (
-          _href: string,
-          _query: string,
-          _contract: string | undefined,
-          signal: AbortSignal,
-        ) => {
-          firstSignal = signal;
-          return new Promise<FusionResponse>(
-            (resolve) => (resolveFirst = resolve),
-          );
+  // spec: source-workbench / The search panel runs the agent read tools
+  it("says so when a tool has an argument it cannot offer", async () => {
+    await open(vi.fn<RunTool>(), {
+      list: async () => [
+        {
+          name: "code_search",
+          description: "",
+          inputSchema: { properties: { scope: { type: ["null", "array"] } } },
         },
-      )
-      .mockResolvedValueOnce(result({ nodes: [{ name: "Only result" }] }));
-    const view = render(SearchPanel, {
-      capability: ready,
-      errorContract: "1",
-      search,
+      ],
     });
-    const user = userEvent.setup();
-    const input = screen.getByLabelText(/search code/i);
-    await user.type(input, "old");
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    await view.rerender({
-      capability: { availability: "unsupported" },
-      errorContract: "1",
-      search,
-    });
-    expect(firstSignal.aborted).toBe(true);
-    resolveFirst(result());
-  });
-
-  // spec: source-workbench / Readiness display refreshes
-  it("finishes a running search and keeps its results while not ready", async () => {
-    let finish!: (value: FusionResponse) => void;
-    const search = vi.fn(
-      () => new Promise<FusionResponse>((resolve) => (finish = resolve)),
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "no input for the argument scope (array)",
     );
-    const view = render(SearchPanel, {
-      capability: ready,
-      errorContract: "1",
-      search,
-    });
-    await userEvent.type(screen.getByLabelText(/search code/i), "kept");
-    await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    await view.rerender({
-      capability: { ...ready, availability: "not_ready" },
-      errorContract: "1",
-      search,
-    });
-    finish(result({ nodes: [{ name: "Kept result" }] }));
-    expect(
-      await screen.findByRole("button", { name: "Kept result" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Query results. Readiness checks do not refresh these results.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Run tool" })).toBeDisabled();
   });
 
-  // spec: source-workbench / Readiness display refreshes
-  it("does not let a retry clear a search error while not ready", async () => {
-    const search = vi
-      .fn()
-      .mockRejectedValue(new FusionSearchError("Try later", "busy", true));
-    const view = render(SearchPanel, {
-      capability: ready,
-      errorContract: "1",
-      search,
-    });
-    await userEvent.type(screen.getByLabelText(/search code/i), "kept");
-    await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    const retry = await screen.findByRole("button", { name: "Retry search" });
-    await view.rerender({
-      capability: { ...ready, availability: "not_ready" },
-      errorContract: "1",
-      search,
-    });
-    expect(retry).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent("Try later");
-  });
-
-  it("aborts an active request when the panel is torn down", async () => {
-    let activeSignal!: AbortSignal;
-    const search = vi.fn(
-      (
-        _href: string,
-        _query: string,
-        _contract: string | undefined,
-        signal: AbortSignal,
-      ) => {
-        activeSignal = signal;
-        return new Promise<FusionResponse>(() => undefined);
-      },
-    );
-    const view = render(SearchPanel, {
-      capability: ready,
-      errorContract: "1",
-      search,
-    });
-    await userEvent.type(screen.getByLabelText(/search code/i), "active");
-    await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    view.unmount();
-    expect(activeSignal.aborted).toBe(true);
-  });
-
-  it("shows elapsed active state and cancels explicitly back to idle", async () => {
-    vi.useFakeTimers();
-    let activeSignal!: AbortSignal;
-    const search = vi.fn(
-      (
-        _href: string,
-        _query: string,
-        _contract: string | undefined,
-        signal: AbortSignal,
-      ) => {
-        activeSignal = signal;
-        return new Promise<FusionResponse>(() => undefined);
-      },
-    );
-    render(SearchPanel, { capability: ready, errorContract: "1", search });
-    await fireEvent.input(screen.getByLabelText(/search code/i), {
-      target: { value: "active" },
-    });
-    await fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(screen.getByRole("button", { name: "Cancel search" })).toBeVisible();
-    await vi.advanceTimersByTimeAsync(2100);
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Searching… 2 seconds elapsed",
-    );
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Cancel search" }),
-    );
-    expect(activeSignal.aborted).toBe(true);
-    expect(screen.getByLabelText(/search code/i)).toHaveFocus();
-    expect(screen.getByText(/enter a code search query/i)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Cancel search" }),
-    ).not.toBeInTheDocument();
-    vi.useRealTimers();
-  });
-
-  it("clears the elapsed timer when torn down", async () => {
-    vi.useFakeTimers();
-    const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
-    const view = render(SearchPanel, {
-      capability: ready,
-      errorContract: "1",
-      search: vi.fn(() => new Promise<FusionResponse>(() => undefined)),
-    });
-    await fireEvent.input(screen.getByLabelText(/search code/i), {
-      target: { value: "active" },
-    });
-    await fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    view.unmount();
-    expect(clearIntervalSpy).toHaveBeenCalled();
-    clearIntervalSpy.mockRestore();
-    vi.useRealTimers();
-  });
-
-  async function searchFor(reply: Record<string, unknown>): Promise<void> {
-    // Parsed from the wire shape, so a field the parser drops fails here too.
-    const search = vi.fn().mockResolvedValue(
-      parseFusionResponse({
-        contract_version: "2",
-        provenance: "lexical",
-        truncated: false,
-        ...reply,
+  // spec: source-workbench / The search panel runs the agent read tools
+  it("shows a tool's own error as an agent gets it", async () => {
+    await ask(
+      vi.fn<RunTool>().mockResolvedValue({
+        text: replyText("refused_argument"),
+        isError: true,
       }),
     );
-    render(SearchPanel, { capability: ready, errorContract: "1", search });
-    await userEvent.type(screen.getByLabelText(/search code/i), "retry logic");
-    await userEvent.click(screen.getByRole("button", { name: "Search" }));
-  }
+    expect(await reply()).toHaveTextContent(
+      "limit must be an integer between 1 and 50",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "code_search returned an error",
+    );
+  });
 
-  const miss = { misses: [{ query: "retry logic" }] };
-  const hit = { nodes: [{ name: "Retry" }] };
+  // spec: source-workbench / A tool reply is shown whole
+  it.each<ExchangeName>([...READ_TOOLS])(
+    "shows every field and value of the recorded %s reply, in order",
+    async (tool) => {
+      const text = replyText(tool);
+      await ask(vi.fn<RunTool>().mockResolvedValue({ text, isError: false }));
+      const shown = (await reply()).textContent ?? "";
+      let at = shown.indexOf("Arguments sent");
+      for (const leaf of leaves(JSON.parse(text))) {
+        const found = shown.indexOf(leaf, at);
+        expect(found, `${leaf} after position ${at}`).toBeGreaterThan(-1);
+        at = found + leaf.length;
+      }
+      expect(at).toBeLessThanOrEqual(shown.indexOf("Exact reply text"));
+      expect(screen.getByTestId("exact-reply").textContent).toBe(text);
+    },
+  );
 
-  // spec: source-workbench / Truthful evidence presentation
-  it.each([
+  // spec: source-workbench / A tool reply is shown whole
+  it("shows a field it has never seen, and empty and null values", async () => {
+    await ask(
+      replying({
+        future_field: { nested: [true, null, "", [], {}] },
+        count: 0,
+      }),
+    );
+    expect(
+      (await reply()).querySelector("dl")?.textContent?.replace(/\s+/g, ""),
+    ).toBe('future_fieldnestedtruenull""[]{}count0');
+  });
+
+  // spec: source-workbench / A tool reply is shown whole
+  it("shows markup in a body as text", async () => {
+    await ask(
+      replying({
+        nodes: [{ body: "<script>window.pwned = 1</script>\n<img src=x>" }],
+      }),
+    );
+    const article = await reply();
+    expect(article).toHaveTextContent("<script>window.pwned = 1</script>");
+    expect(article.querySelector("script, img")).toBeNull();
+  });
+
+  // spec: source-workbench / A tool reply is shown whole
+  it("shows a reply that is not JSON unchanged", async () => {
+    await ask(replying("plain  words\nsecond line"));
+    expect((await reply()).querySelector(".plain")?.textContent).toBe(
+      "plain  words\nsecond line",
+    );
+  });
+
+  const limits: [string, Record<string, unknown>, string][] = [
     [
-      "a miss with text that was not indexed",
-      { ...miss, bodies_not_indexed: 3 },
+      "text that was not indexed",
+      { bodies_not_indexed: 3 },
       "The word index lacked the full text of 3 entities. A word search could miss matches in that text.",
     ],
     [
-      "a miss with excluded terms",
-      { ...miss, excluded: ["legacy", "old api"] },
+      "excluded terms",
+      { excluded: ["legacy", "old api"] },
       "The word search left out entities containing any of these terms: “legacy”, “old api”.",
     ],
     [
-      "a miss with damaged entities",
-      { ...miss, damaged_entities: 1 },
+      "damaged entities",
+      { damaged_entities: 1 },
       "One graph read skipped 1 damaged entity. Some results, links or suggestions may be missing.",
     ],
     [
-      "results with matches that failed to load",
+      "matches that failed to load",
       {
-        ...hit,
         unhydrated: [
           { handle: "opaque-1", reason: "not_found" },
           { handle: "opaque-2", reason: "error" },
@@ -494,40 +301,81 @@ describe("SearchPanel", () => {
       "3 matches could not be read and are not shown (1 not found, 2 read errors).",
     ],
     [
-      "results after a merge that failed",
-      {
-        ...hit,
-        merge: {
-          honoured: false,
-          detail: "merged",
-          reason: "request to graph.embedding.query.similar: timeout",
-          code: "internal",
-        },
-      },
-      "Only the word search contributed to finding matches. Reason: request to graph.embedding.query.similar: timeout (code: internal).",
+      "a merge that failed",
+      { merge: { honoured: false, reason: "timeout", code: "internal" } },
+      "Only the word search contributed to finding matches. Reason: timeout (code: internal).",
     ],
     [
-      "a miss after a merge that failed without a code",
-      { ...miss, merge: { honoured: false, reason: "no reply in time" } },
-      "Only the word search contributed to finding matches. Reason: no reply in time.",
-    ],
-    [
-      "results after a merge that failed without a reason",
-      { ...hit, merge: { honoured: false, code: "internal" } },
-      "Only the word search contributed to finding matches (code: internal).",
-    ],
-    [
-      "results without the word search",
-      { ...hit, merge: { honoured: true, detail: "index_not_ready" } },
+      "a merge without the word search",
+      { merge: { honoured: true, detail: "index_not_ready" } },
       "The word index was not ready. Only search by meaning contributed to finding matches.",
     ],
-  ])("says what is missing beside %s", async (_name, reply, caveat) => {
-    await searchFor(reply);
-    const note = await screen.findByRole("note", {
-      name: "Limits of this answer",
-    });
-    expect(note).toHaveTextContent(caveat);
-    expect(note).not.toHaveTextContent(/opaque/);
+    [
+      "a truncated reply",
+      { truncated: true },
+      "The server truncated this reply; what it lists is not complete.",
+    ],
+    [
+      "a deferral for an index",
+      { deferred: true, defer_reason: "index_not_ready" },
+      "The answer was deferred: an index had not reported ready, so this reply is not an empty result.",
+    ],
+    [
+      "a deferral it does not know",
+      { deferred: true, defer_reason: "shard_moving" },
+      "The answer was withheld, so this reply is not an empty result.",
+    ],
+    [
+      "a limit beside one it cannot read",
+      { excluded: 7, damaged_entities: 2 },
+      "One graph read skipped 2 damaged entities. Some results, links or suggestions may be missing.",
+    ],
+  ];
+  // spec: source-workbench / Truthful evidence presentation
+  it.each(limits)(
+    "explains %s beside the reply",
+    async (_name, fields, text) => {
+      await ask(replying({ truncated: false, ...fields }));
+      const note = await screen.findByRole("note", {
+        name: "Limits of this answer",
+      });
+      expect(
+        within(note)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+      ).toEqual([text]);
+    },
+  );
+
+  // spec: source-workbench / Truthful evidence presentation
+  it("does not blame the index when every match failed to load", async () => {
+    await ask(
+      replying({
+        deferred: true,
+        defer_reason: "all_seeds_unhydrated",
+        unhydrated: [{ handle: "opaque-1", reason: "error" }],
+      }),
+    );
+    const note = await screen.findByRole("note");
+    expect(note).toHaveTextContent("matches were found but none could be read");
+    expect(note).toHaveTextContent(
+      "1 match could not be read and is not shown (1 read error).",
+    );
+    expect(note).not.toHaveTextContent(/index/);
+  });
+
+  // spec: source-workbench / Truthful evidence presentation
+  it("explains skipped and unreadable bodies of a comparison that lists every change", async () => {
+    await ask(
+      vi
+        .fn<RunTool>()
+        .mockResolvedValue({ text: replyText("code_changes"), isError: false }),
+    );
+    expect(
+      within(await screen.findByRole("note"))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["2 bodies were skipped for size.", "1 body could not be read."]);
   });
 
   // spec: source-workbench / Truthful evidence presentation
@@ -541,38 +389,14 @@ describe("SearchPanel", () => {
         damaged_entities: 0,
         bodies_not_indexed: 0,
         excluded: [],
+        omitted_bodies: 0,
+        failed_bodies: 0,
       },
     ],
-  ])("shows no caveat for %s", async (_name, reply) => {
-    await searchFor({ ...hit, ...reply });
-    await screen.findByRole("article", { name: /result detail/i });
+  ])("adds no caveat for %s", async (_name, fields) => {
+    await ask(replying({ truncated: false, ...fields }));
+    await reply();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
-  });
-
-  // spec: source-workbench / Truthful evidence presentation
-  it("does not blame the index when every match failed to load", async () => {
-    await searchFor({
-      deferred: true,
-      defer_reason: "all_seeds_unhydrated",
-      unhydrated: [{ handle: "opaque-1", reason: "error" }],
-    });
-    expect(
-      await screen.findByText(/matches were found but none could be read/i),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/ready index/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent(
-      "1 match could not be read and is not shown (1 read error).",
-    );
-  });
-
-  // spec: source-workbench / Truthful evidence presentation
-  it("names no cause for a deferral reason it does not know", async () => {
-    await searchFor({ deferred: true, defer_reason: "shard_moving" });
-    expect(
-      await screen.findByText(/code search withheld its answer/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/shard moving/i)).toBeInTheDocument();
-    expect(screen.queryByText(/ready index/i)).not.toBeInTheDocument();
   });
 
   // spec: source-workbench / Truthful evidence presentation
@@ -580,9 +404,146 @@ describe("SearchPanel", () => {
     ["error", "The body could not be read."],
     ["not_found", "This lookup did not find the body."],
   ])("says why a body is missing (%s)", async (body_reason, text) => {
-    await searchFor({ nodes: [{ name: "Retry", body_reason }] });
+    await ask(replying({ nodes: [{ name: "Retry", body_reason }] }));
+    const value = within(await reply())
+      .getByText("body_reason")
+      .closest("div");
+    expect(value).toHaveTextContent(`body_reason ${body_reason}`);
+    expect(value).toHaveTextContent(text);
+  });
+
+  const semantic = {
+    label: "Semantic index",
+    state: "building",
+    reason: "The required readiness dependency is not ready",
+  };
+  const structural = {
+    label: "Structural index",
+    state: "reset_required",
+    reason: "Rebuild the index",
+  };
+  // spec: source-workbench / Readiness display refreshes
+  it.each([
+    ["one index", [semantic]],
+    ["two indexes", [structural, semantic]],
+  ])(
+    "names %s that lags, with its reason, and still runs",
+    async (_name, indexes) => {
+      const run = replying({ nodes: [] });
+      await ask(run, { indexes });
+      for (const { label, state, reason } of indexes)
+        expect(
+          screen.getByText(
+            `${label}: ${state.replaceAll("_", " ")} — ${reason}`,
+          ),
+        ).toBeInTheDocument();
+      await reply();
+      expect(run).toHaveBeenCalledOnce();
+    },
+  );
+
+  // spec: source-workbench / Readiness display refreshes
+  it("keeps the form, the reply and its label through readiness checks", async () => {
+    const run = replying({ nodes: [{ name: "Kept result" }] });
+    const view = await ask(run);
+    await reply();
+    for (const indexes of [[semantic], []]) {
+      await view.rerender({ capability: { ...ready }, indexes });
+      expect(screen.getByText("Kept result")).toBeInTheDocument();
+      expect(screen.getByText(resultNote)).toBeInTheDocument();
+      expect(input("query")).toHaveValue("retry logic");
+    }
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  // spec: source-workbench / Readiness display refreshes
+  it("drops the reply when the advertised route changes", async () => {
+    const view = await ask(replying({ nodes: [] }));
+    await reply();
+    await view.rerender({ capability: { ...ready, href: "/other/mcp" } });
     expect(
-      await screen.findByRole("article", { name: /result detail/i }),
-    ).toHaveTextContent(text);
+      screen.queryByRole("article", { name: "Tool reply" }),
+    ).not.toBeInTheDocument();
+  });
+
+  // spec: source-workbench / The search panel runs the agent read tools
+  it("replaces a reply with the next run's failure and can retry it", async () => {
+    const run = vi
+      .fn<RunTool>()
+      .mockResolvedValueOnce({ text: "{}", isError: false })
+      .mockRejectedValueOnce(new AgentToolError("Could not reach it", true))
+      .mockResolvedValueOnce({ text: '{"name":"Recovered"}', isError: false });
+    await ask(run);
+    await reply();
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not reach it",
+    );
+    expect(
+      screen.queryByRole("article", { name: "Tool reply" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry run" }));
+    expect(await reply()).toHaveTextContent("Recovered");
+  });
+
+  // spec: source-workbench / The search panel runs the agent read tools
+  it("says when the tool list cannot be loaded, and loads it on retry", async () => {
+    const listed = vi
+      .fn(list)
+      .mockRejectedValueOnce(new AgentToolError("No answer", true));
+    render(SearchPanel, {
+      capability: ready,
+      list: listed,
+      run: vi.fn<RunTool>(),
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("No answer");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Retry tool list" }),
+    );
+    expect(await screen.findByLabelText("Tool")).toBeInTheDocument();
+  });
+
+  // spec: source-workbench / The search panel runs the agent read tools
+  it("stops a run on cancel and shows nothing for it", async () => {
+    let finish!: (value: ToolReply) => void;
+    let signal!: AbortSignal;
+    await open((_href, _tool, _args, given) => {
+      signal = given;
+      return new Promise((resolve) => (finish = resolve));
+    });
+    vi.useFakeTimers();
+    await fireEvent.input(input("query"), { target: { value: "slow" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Run tool" }));
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Running… 2 seconds elapsed",
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel run" }));
+    expect(signal.aborted).toBe(true);
+    expect(screen.getByLabelText("Tool")).toHaveFocus();
+    finish({ text: '{"name":"Late"}', isError: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.queryByText("Late")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  // spec: source-workbench / The search panel runs the agent read tools
+  it("shows only the latest run, and aborts it when the panel goes away", async () => {
+    const pending: {
+      resolve: (value: ToolReply) => void;
+      signal: AbortSignal;
+    }[] = [];
+    const view = await ask(
+      (_href, _tool, _args, signal) =>
+        new Promise((resolve) => pending.push({ resolve, signal })),
+    );
+    await submit();
+    expect(pending[0].signal.aborted).toBe(true);
+    pending[0].resolve({ text: '{"name":"Old"}', isError: false });
+    await Promise.resolve();
+    expect(screen.queryByText("Old")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Running");
+    view.unmount();
+    expect(pending[1].signal.aborted).toBe(true);
   });
 });
