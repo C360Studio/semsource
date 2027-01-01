@@ -402,8 +402,9 @@ const gatewayUnreadableCode = "mcp_gateway_answer_unreadable"
 // The substrate marks a hint honoured only when its reply holds the answer —
 // for a one-word reference or a path question that answer may be the whole
 // reply, with no word matches at all — so dropping it would leave an honoured
-// claim with nothing behind it. The entity renders as a bounded match (no
-// triples); the path is the substrate's own walk, already bounded by its
+// claim with nothing behind it. The entity arrives as the entity verb's reply,
+// a graph.ExactEntity, not the bare state a match carries (#974), and renders
+// as a bounded match (no triples); the path is the substrate's own walk, already bounded by its
 // depth and node limits and carrying IDs and edges only.
 //
 // Invariant: no hint leaves here honoured without its answer. A hint whose
@@ -411,8 +412,9 @@ const gatewayUnreadableCode = "mcp_gateway_answer_unreadable"
 // own code and reason so it is never mistaken for a substrate refusal.
 func deriveHintAnswers(data *gtypes.GlobalSearchData) (*graphMatch, *gtypes.PathSearchData, []gtypes.GlobalSearchHint) {
 	var entity *graphMatch
-	var e substrateEntity
-	if len(data.Entity) > 0 && json.Unmarshal(data.Entity, &e) == nil && e.ID != "" {
+	var exact gtypes.ExactEntity
+	if len(data.Entity) > 0 && json.Unmarshal(data.Entity, &exact) == nil && exact.Entity != nil && exact.Entity.ID != "" {
+		e := *exact.Entity
 		entity = &graphMatch{
 			ID: e.ID, Type: entityTypeSegment(e.ID), Repository: repositoryOf(e.ID), Label: entityTitle(e), Properties: entityProperties(e),
 		}
