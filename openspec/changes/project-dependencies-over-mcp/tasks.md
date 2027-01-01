@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Approve `proposal.md`, `design.md` and the spec deltas. Hold: OPEN-Q proposal awaits owner approval
+- [ ] 0.1 Approve `proposal.md`, `design.md` and the spec deltas.
 
 ## 1. The listing
 

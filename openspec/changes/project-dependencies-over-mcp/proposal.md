@@ -1,6 +1,7 @@
 # An agent can ask what a project depends on
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:9bd5072b584c
 
 Track: design (adds three Requirements to `graphrag-access`). No stored data, entity ID, setting or ingest behaviour
 changes, so no reseed. Every existing tool call answers as before.
