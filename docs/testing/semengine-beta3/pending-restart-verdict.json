@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "failures": [],
+  "timing": {
+    "ready": true,
+    "seconds_after_restart": 1472,
+    "seconds_after_semantic_search_on": 1763
+  }
+}
