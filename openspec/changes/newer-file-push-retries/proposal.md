@@ -1,6 +1,7 @@
 # An interrupted push of a newer file is retried at the next boot
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:475a95d6d93c
 
 Track: quick (corrects one existing Requirement in one capability to match SemEngine; no boot code, exported surface or gate file changes).
 
