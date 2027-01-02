@@ -619,13 +619,17 @@ are retained the same way.
   A discovered branch or submodule component removed at runtime comes back
   enabled too, and an upgrade that bumps the composition generation does the
   same; remove it again after the boot.
-- A boot that stops after applying a newer file but before deleting the
-  components it dropped leaves them behind. They run again on the next restart
-  and the warning names them as `retained_only`; raising the revision once more
-  removes them.
-- A model registry or service that only the retained configuration has cannot
-  be removed at this SemEngine version: it comes back from the config bucket
-  even after a newer file, and the warning keeps naming it.
+- A newer file also deletes a retained model registry or service that the
+  configuration it generates lacks. To keep a model registry, have it in the
+  file before you raise the revision.
+- A boot that is interrupted, or fails, while it applies a newer file can leave
+  some of the changes made. Start again with the same file: the next boot
+  applies all of it, and the revision needs no further raise.
+- A component left behind by an older SemSource release, one built on SemEngine
+  beta.3 or earlier, can still run after an upgrade: that release could stop
+  after storing the file's version but before deleting what the file dropped.
+  The warning names it as `retained_only`; raising the revision once more
+  removes it.
 - SemSource releases from before `config_revision` refuse a file that sets it.
 
 ## Graph Query & Status API

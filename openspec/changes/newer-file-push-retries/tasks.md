@@ -13,7 +13,7 @@
 
 ## 2. Docs and close
 
-- [ ] 2.1 README "Changing configuration on an existing deployment": it says an interrupted boot is retried
+- [x] 2.1 README "Changing configuration on an existing deployment": it says an interrupted boot is retried
   with the same file, instead of leaving components behind until the revision is raised again; and a newer file also
   removes a retained model registry or service it does not define, so one to keep goes into the file first.
 - [ ] 2.2 `task spec:check` and CI green; archive the change after the approving review record.
