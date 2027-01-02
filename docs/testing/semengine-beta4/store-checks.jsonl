@@ -1,0 +1,8 @@
+{"check":"walk","deleted_mid_walk":0,"empty_pages_with_cursor":0,"missing":0,"pages":207,"returned":25761,"seconds":17.82112877,"slowest_page_ms":247,"stored_before":25761,"truncated":false,"unexpected":0}
+{"check":"walk","deleted_mid_walk":0,"empty_pages_with_cursor":0,"missing":0,"pages":271,"returned":25761,"seconds":104.636739662,"slowest_page_ms":157,"stored_before":25761,"truncated":false,"unexpected":0}
+{"check":"walk","deleted_mid_walk":100,"empty_pages_with_cursor":1,"missing":0,"pages":271,"returned":25661,"seconds":9.177847105,"slowest_page_ms":141,"stored_before":25761,"truncated":false,"unexpected":0}
+{"at":"2027-01-02T16:49:42.058082Z","check":"pending_restart_before","embeddings":0,"embeddings_by_status":{},"embeddings_without_entity":0,"entities":25761,"generated_not_384":0}
+{"at":"2027-01-02T16:53:37.477124Z","check":"pending_restart_midway","embeddings":25761,"embeddings_by_status":{"generated":2111,"pending":23650},"embeddings_without_entity":0,"entities":25761,"generated_not_384":0}
+{"at":"2027-01-02T17:17:52.106677Z","check":"pending_restart_after","embeddings":25761,"embeddings_by_status":{"generated":25761},"embeddings_without_entity":0,"entities":25761,"generated_not_384":0}
+{"at":"2027-01-02T18:03:55.989712Z","check":"uninterrupted_tier1","embeddings":25761,"embeddings_by_status":{"generated":25761},"embeddings_without_entity":0,"entities":25761,"generated_not_384":0}
+{"at":"2027-01-02T18:19:59.002575Z","check":"control_beta3_tier0","embeddings":0,"embeddings_by_status":{},"embeddings_without_entity":0,"entities":25761,"generated_not_384":0}

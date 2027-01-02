@@ -295,6 +295,10 @@ func TestIntegrationConfigRevisionArbitration(t *testing.T) {
 	}
 }
 
+// engineRemovalMessage is the warning SemEngine logs, from v0.1.0-beta.4, when a
+// newer file's push removes the stored entries the file lacks.
+const engineRemovalMessage = "Removing the stored entries the newer configuration file does not have"
+
 // spec: openspec/specs/runtime-configuration/spec.md#Requirement: A newer file replaces the retained components
 func TestIntegrationNewerFileReplacesRetainedComponents(t *testing.T) {
 	tests := []struct {
@@ -352,12 +356,16 @@ func TestIntegrationNewerFileReplacesRetainedComponents(t *testing.T) {
 				if _, ok := got.revisions["components."+tc.absent]; ok {
 					t.Errorf("boot %d left components.%s in the config bucket", boot, tc.absent)
 				}
-				pruned := got.logs.withMessage(prunedComponentsMessage)
+				// SemEngine's push removes the entry, so SemSource's own prune finds none.
+				removed := got.logs.withMessage(engineRemovalMessage)
 				switch {
-				case boot == 2 && (len(pruned) != 1 || !reflect.DeepEqual(recordAttr(pruned[0], "components"), []string{tc.absent})):
-					t.Errorf("boot 2 removal records = %d, want one naming %s", len(pruned), tc.absent)
-				case boot == 3 && len(pruned) != 0:
-					t.Errorf("boot 3 removed %v; nothing was left to remove", recordAttr(pruned[0], "components"))
+				case boot == 2 && (len(removed) != 1 || !reflect.DeepEqual(recordAttr(removed[0], "keys"), []string{"components." + tc.absent})):
+					t.Errorf("boot 2 removal warnings = %d, want one naming %s", len(removed), tc.absent)
+				case boot == 3 && len(removed) != 0:
+					t.Errorf("boot 3 removed %v; nothing was left to remove", recordAttr(removed[0], "keys"))
+				}
+				if pruned := got.logs.withMessage(prunedComponentsMessage); len(pruned) != 0 {
+					t.Errorf("boot %d: the prune removed %v; the push should have", boot, recordAttr(pruned[0], "components"))
 				}
 			}
 		})
@@ -428,7 +436,7 @@ func TestIntegrationPruneFailureDoesNotFailTheBoot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The boot that pushes the newer file stops short of the deletion.
+	// SemSource's own prune fails on the boot that pushes the newer file.
 	pruneFailure := errors.New("injected prune failure")
 	t.Cleanup(func() { pruneComponents = pruneRetainedComponents })
 	pruneComponents = func(context.Context, *semconfig.Manager, *natsclient.Client, semconfig.PlatformConfig, *slog.Logger) error {
@@ -443,21 +451,17 @@ func TestIntegrationPruneFailureDoesNotFailTheBoot(t *testing.T) {
 	if err, _ := recordAttr(warned[0], "error").(error); !errors.Is(err, pruneFailure) {
 		t.Errorf("warning error = %v, want the prune failure", recordAttr(warned[0], "error"))
 	}
-	if _, ok := pushed.revisions["components.doc-source-other"]; !ok {
-		t.Fatal("the failed prune removed components.doc-source-other anyway; the fixture does not exercise the leftover")
+	if _, ok := pushed.revisions["components.doc-source-other"]; ok {
+		t.Error("components.doc-source-other is still in the config bucket; SemEngine's push should have removed it")
 	}
 
-	// The next boot at the same version loads the leftover and names it.
+	// Nothing is left over for the next boot at the same version.
 	next := bootConfigFile(ctx, t, broker.URL, path)
-	if _, ok := next.effective.Components["doc-source-other"]; !ok {
-		t.Error("the leftover component is not in effect after the interrupted deletion")
+	if _, ok := next.effective.Components["doc-source-other"]; ok {
+		t.Error("the next boot runs doc-source-other, which the file no longer defines")
 	}
-	drift := next.drift()
-	if len(drift) != 1 {
-		t.Fatalf("logged %d drift warnings, want 1", len(drift))
-	}
-	if only := recordAttr(drift[0], "retained_only"); !reflect.DeepEqual(only, []string{"components.doc-source-other"}) {
-		t.Errorf("retained_only = %v, want [components.doc-source-other]", only)
+	if n := len(next.drift()); n != 0 {
+		t.Errorf("the next boot logged %d drift warnings, want none", n)
 	}
 }
 
